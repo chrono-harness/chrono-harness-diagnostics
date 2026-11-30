@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "repository": "chrono-harness/chrono-harness-diagnostics",
+  "requirements": [
+    {
+      "id": "diagnostics/section-7-1",
+      "title": "7.1 标准日志体系（目标合同）",
+      "requires": [],
+      "text": "### 7.1 标准日志体系（目标合同）\n\n所有产品程序、判官、宿主脚本和插件适配器必须通过统一标准日志体系输出诊断、进度、告警及异常，禁止在业务代码中散落自由格式的 print／println／eprintln 充当日志。Rust 使用 `tracing` 事件／span 与统一初始化和格式化入口；其它语言使用其标准日志接口接入同一记录合同。日志字段、级别语义和格式的唯一实现归现有对应所有者，消费者复用，不各自维护拼接配方。\n\n默认机器日志为 UTF-8 JSON Lines，每行恰好一个 `chrono-log/v1` 记录。日志格式／级别／sink 的选择及影响运行的环境变量由宿主显式登记；本地可选人类可读格式，仍由同一记录渲染。默认级别为 info，trace/debug 用于诊断，info 记录正常阶段与已处理观察，warn 记录降级／可恢复问题，error 记录当前操作未完成的失败。日志级别不是 pass/warn/fail/error 的裁决状态，stderr 非空不代表失败。\n\n| 记录字段 | 合同 |\n| --- | --- |\n| `schema, timestamp, level` | `chrono-log/v1`、实际 UTC RFC3339 时间、`trace/debug/info/warn/error` |\n| `producer, event, message` | 实际生产者、稳定事件 ID、供人阅读的说明；消费者不解析 message 决定行为 |\n| `context` | 当前可知的 run/request/judge/operation、固定 base/candidate、阶段及输入／路径身份；未知者显式缺省，不伪造 ID |\n| `fields` | 事件的具名结构化数据，包含必要的原退出、边界及缓存观察 |\n| `error` | 有异常时附 §7.2 的完整错误链或已发布原始错误记录的身份引用；无异常可省略 |\n\n未采用文件日志的宿主沿用 stderr；采用后的正常运行必须在登记位置产生可直接查看的运行日志，不能只在异常或最终报告中留下记录。命令边界记录实际生产者、进程、操作、开始和返回状态，已有阶段事件沿用统一记录。判官 stdout 保持恰好一个协议 JSON 文档。CLI 帮助／版本、登记数据输出、完整机器报告及短命令结果投影走各自已有输出合同，诊断不能混入其中。子进程原 stdout/stderr 按字节保留，不能改写成 JSON 日志后丢掉原件；适配器通过日志记录其身份、状态与证据引用，显式 participation 的原样转发合同继续成立。\n\n文件运行日志采用按大小滚动和固定份数自动清理，份数包含当前文件。宿主明确登记目录、每份字节上限、保留份数、级别和是否同时输出 stderr；本仓采用 10 MiB／份、共 5 份，最多 50 MiB 正文。每条完整记录写入前检查大小，达到上限时轮换并删除最旧份，不按运行次数无限建文件，不另设后台清理程序。单条记录超过上限时明确失败并保留现有字节，不能悄悄截断。多进程写入与轮换由同一文件锁串行，轮换后重开当前文件，避免继续写旧文件。只处置登记的日志文件家族，路径别名、非普通成员或 IO 失败保留原异常并显式报告。\n\n滚动日志是有界的运行观察，不作为不可变证据引用。检查报告引用的 stdout／stderr、错误原件和恢复材料仍按 §10.1 的现役保留机制回收，不参加日志轮换。运行日志回收不代表检查完成或原件已交付。初始化失败由统一应急入口输出结构化错误并阻止业务启动；运行中的日志失败保留原业务返回状态和日志异常，最终退出非零。进程突然终止、磁盘故障或应急 stderr 不可用时，不声称记录已经持久保存。\n\n上下文随调用、异步任务和子进程边界传递，并绑定实际 request／operation，不能靠相邻行或字符串拼接猜归属。普通库层只附加上下文并返回错误；负责处理或结束该操作的边界发布一次对应事件，外层继续引用同一原始错误，避免每层重复倾倒整份输出。完整日志或原始错误写到登记 state 并由现役生产者发布身份；摘要必须给出真实路径／摘要。超时、输出超限或控制台省略时记录截断／缺失事实与可用原字节，不能把省略后的内容称作完整证据。sink 初始化、写入或证据发布失败保留其原异常，并与原业务异常一起按 §7.2 传播；尚无 logger 时只由统一应急入口向 stderr 输出结构化失败，不能静默丢日志。\n\n",
+      "origin": [
+        734,
+        755
+      ]
+    },
+    {
+      "id": "diagnostics/section-7-2",
+      "title": "7.2 异常传播、处理与一般规则（目标合同）",
+      "requires": [],
+      "text": "### 7.2 异常传播、处理与一般规则（目标合同）\n\n错误必须作为带类型和原始因果关系的值逐层向调用边界传播。每层可增加当前操作、输入、路径及稳定错误码，但必须保留原错误为 `source`；禁止把原错误仅格式化成字符串、新建无 source 的“失败”、置空 cause 或用通用码覆盖原生错误。Rust 使用 `std::error::Error::source` 的错误链，Python 使用保留 traceback 的重抛或 `raise ... from ...`；其它语言使用等价的 cause／inner exception。没有底层异常的直接领域拒绝可用 `source: null`，不得制造异常。\n\n跨进程与报告边界使用独立、版本化的 `chrono-error/v1` 记录保留等价结构。每一层包含 `type, code, message, context, source`；根因保留实际类型、原始消息及已取得的原生错误码，已取得的栈／traceback 也保留。子进程失败附原 argv、退出／signal、stdout/stderr 字节或不可变证据引用，以及 timeout／overflow 等实际观察；尚未启动时不伪造进程结果。记录及引用由生产者产生，消费者核身份并展开完整链；引用不可用须明确报证据不足。\n\n现有 finding 的 `causes` 仍表示登记图边，不兼作异常链。新记录与其传输字段须通过显式 schema／协议演进接入，不能静默塞入当前严格 v1 请求／响应。\n\n捕获、重试、降级、恢复、转换为领域结果或忽略预期缺失也是处理事件，必须附原始异常链和实际处理动作／结果，即便最终成功。成功只描述已完成的恢复或业务操作，不删除先前失败。重试逐次绑定尝试及原异常；次数、时限、可重试条件由当前登记规则决定，不靠循环直到偶然成功。受控的预期缺失可作为结构化领域状态返回，但若由异常触发，处理记录仍保留原异常。无异常发生的正常缺失不凭空补异常。\n\n处理过程中又发生异常时，原业务异常与新异常均保留，标明哪个是 source、哪个是清理／日志／发布等相关失败，不能在 finally／析构／日志写入失败时覆盖原根因。顶层协议错误、CLI 错误码和短摘要必须指向同一完整错误记录；只有字符串摘要、包装器退出或“已处理”标记不足以证明异常链完整。失败、超时和无结果先读取已有实际错误、输入、原输出及退出，再决定修复；未知结果保持未知。\n\n对任意路径、文本、OS／工具错误、外部响应及其它开放或无限输入集合，按类型、结构、语义不变量和能力边界定义通用处理规则，不逐个样本、消息片段、文件名或测试 case 打补丁。只有已登记的有限协议值／错误码可以枚举；未知成员进入统一且保留原始输入／异常的规则，不把未知当通过。新特殊分支必须具有独立语义和明确适用边界，不能只覆盖曾出现的一个失败文本。检查使用等价类、成功／失败／边界预期及必要反例；通过有限样本不宣称无限集合已穷举。\n\n现役缓存恢复可由宿主 v2 明确采用 `recover_failed_restores`：在独占的原生恢复阶段、原构建开始前，以固定计划和原观察重新核对登记，仅清理 restore 原始 outcome=failure 的登记宿主产物，保留原失败、intent、逐项结果及发布异常，再沿原构建入口执行。登记漂移、路径别名、缺失／未知原生结果、未完成 intent 或清理失败须阻断；已完成尝试的重入只返回原结果，不再次删除后来构建的产物。外部目录和 linked worktree 尚不支持；该机制不替代完整归档校验，也不证明成功 restore 的内容未损坏。报告必须保留恢复原始证据，不能把恢复成功改写为原 restore 或业务检查成功。\n\n宿主还可显式采用 `recover_unconfirmed_restores`，须同时采用上述失败恢复及隔离边界，省略保持旧行为。同一恢复入口在原生步骤 success 却没有命中键、键为空或不在登记兼容域时，也清理对应登记输出，避免下载／解压异常被原生实现转为警告后留下部分产物。原步骤不改判；缺键仍是 miss-or-unavailable，清理不证明缓存原先损坏。\n\n恢复按原 matched key 分类，命中 exact／compatible 或明确 skipped 保留输出；缺失／取消 outcome 及畸形 outputs 在删除前失败。策略绑定恢复计划但不使未变编译缓存失效。普通冷缓存且没有残留产物时不制造恢复错误警告；删除残留、原生失败和后续构建失败仍分别保留。该扩展不校验声称有效命中后的完整内容，也不自动完成原生损坏实验、外部目录或 linked-worktree 的所有权合同。\n\n计划、恢复、内容核验和封存原件由实际生产者保留，原生 action 日志提供步骤观察。当前构建及发布判断不消费额外缓存传输报告，因此不持续拼装或复制该报告。失败诊断沿现有上传能力直接保留；发布诊断使用独立 artifact，不改变正式发布归档根和 collector 合同。原件按明确使用方及既有保留期限清理，不入 Git。\n\n",
+      "origin": [
+        756,
+        777
+      ]
+    },
+    {
+      "id": "diagnostics/scenario-039",
+      "title": "标准诊断",
+      "requires": [
+        "diagnostics/issue-11",
+        "diagnostics/issue-10"
+      ],
+      "text": "| 程序输出诊断／进度／告警或处理异常 | §7.1 标准日志记录与实际上下文；机器 stdout、结果输出及子进程原始字节合同保持完整 |\n",
+      "origin": [
+        1154,
+        1154
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7163397642"
+      ]
+    },
+    {
+      "id": "diagnostics/scenario-040",
+      "title": "多层／跨进程错误链",
+      "requires": [
+        "diagnostics/issue-11",
+        "diagnostics/issue-10"
+      ],
+      "text": "| 根因经多层包装并跨进程／报告传输 | 可从顶层记录恢复每层 source、原生信息及实际进程证据；只剩摘要字符串不满足 §7.2 |\n",
+      "origin": [
+        1155,
+        1155
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7163397642"
+      ]
+    },
+    {
+      "id": "diagnostics/scenario-041",
+      "title": "处理异常后成功",
+      "requires": [
+        "diagnostics/issue-11"
+      ],
+      "text": "| 异常已捕获，重试／降级／恢复最终成功 | 原异常与每次处理动作／结果仍可读取，最终状态由实际完成结果产生 |\n",
+      "origin": [
+        1156,
+        1156
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-cache/actions/runs/45370026291",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7130719478"
+      ]
+    },
+    {
+      "id": "diagnostics/scenario-042",
+      "title": "次要处理／发布失败",
+      "requires": [
+        "diagnostics/issue-11",
+        "diagnostics/issue-10"
+      ],
+      "text": "| 处理／清理／日志发布期间再次失败 | 原业务异常与新相关异常同时保留；引用发布失败不伪造可用报告 |\n",
+      "origin": [
+        1157,
+        1157
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7163397642"
+      ]
+    },
+    {
+      "id": "diagnostics/section-rolling-log-proof",
+      "title": "滚动日志容量判断",
+      "requires": [],
+      "text": "滚动日志 `RollingFile` 的正容量／文件数范围、单条记录容量和严格轮转阈值直接\n消费 diagnostics 的同源 Verus。轮转条件精确对应数学整数的当前长度与本条长度\n之和超过上限，实际比较不发生 u64 加法溢出或减法下溢；独立边界预期和驱动\n同为 Verus，并沿原行为测试运行。原始长度观察为明确接口，完整 IO 组合、文件锁\n及删除／重命名仍有各自义务，不将整个滚动文件实现声明为已证明，见\n[Verus 实施范围](docs/verus.md)。\n\n",
+      "origin": [
+        1420,
+        1426
+      ]
+    },
+    {
+      "id": "diagnostics/section-failure-proof",
+      "title": "原错误和多输出写入",
+      "requires": [],
+      "text": "`Failure` 的实际 owned 字段初始化、原因设置和关联错误追加直接使用 diagnostics\n所有者的同源 Verus，保留完整节点、错误值、已有原因和关联顺序；独立边界预期\n和驱动同为 Verus。生产与预期整 crate 根及原真实消费者行为测试须共同验收。\n节点构造、context 维护、记录投影、接收链和 IO 分类仍有各自证明义务，\n不把这批状态操作扩大为整个 `error.rs` 已证明，见 [Verus](docs/verus.md)。\n\n运行日志 `RuntimeSink` 的双输出写入和独立刷新直接消费 diagnostics 所有者的同源\nVerus：文件写入失败后仍尝试已配置的 stderr，stderr 写入成功后才刷新；单错保留\n完整原错误，双错交给原错误所有者组合。独立 flush 仍在文件首错后停止。\n独立结果表、状态变化和驱动同为 Verus；具体 Write、错误构造、日志政策与滚动文件\n另有各自义务，不把此组合扩大为整个 diagnostics 已证明，见 [Verus](docs/verus.md)。\n",
+      "origin": [
+        1434,
+        1444
+      ]
+    },
+    {
+      "id": "diagnostics/issue-10",
+      "title": "为 trace-events 会话断流保留带类型的原始读取失败",
+      "requires": [
+        "diagnostics/section-7-1",
+        "diagnostics/section-7-2",
+        "runner/section-7-3"
+      ],
+      "text": "为 trace-events 会话断流保留带类型的原始读取失败",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10",
+        "https://github.com/chrono-harness/chrono-harness-main/issues/15#issuecomment-7216802916"
+      ]
+    },
+    {
+      "id": "diagnostics/issue-11",
+      "title": "验收已采用日志的生产者在恢复、双重失败和跨进程时的原始因果链",
+      "requires": [
+        "diagnostics/issue-10",
+        "diagnostics/section-7-1",
+        "diagnostics/section-7-2",
+        "runner/section-7-3"
+      ],
+      "text": "验收已采用日志的生产者在恢复、双重失败和跨进程时的原始因果链",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-main/issues/15#issuecomment-7216802916"
+      ]
+    }
+  ],
+  "deliveries": []
+}
