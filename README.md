@@ -35,3 +35,5 @@ Serde 策略及代头解码、系统时钟和文件锁。创建、重查、打�
 本仓通过模板选装 `local_check_retention`。保留期限、窗口内转存和维护命令见[本仓工具入口](.chrono-harness/USAGE.md#开发机检查原件)。
 
 GitHub Actions 的单元原件保留 1 天。汇总归档随 GitHub 仓库设置滚动；采用时仓库配置为 90 天。
+
+新功能或公开行为变化在实现 PR 中同步更新对应条款及验收依据。可按稳定 ID 查阅依赖及已登记的版本记录。[本产品规范](spec/catalog.json) · [版本与发布规范](https://github.com/chrono-harness/chrono-harness-main/blob/dev/spec/versions.md)
