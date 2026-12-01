@@ -824,6 +824,7 @@ mod native {
                     r#"> "$stage/mise.toml""#,
                     ">&2",
                     ">&2",
+                    ">&2",
                     "2>/dev/null",
                     r#">> "$GITHUB_PATH""#,
                 ]
