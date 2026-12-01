@@ -845,15 +845,17 @@ mod native {
             || doc["name"].as_str().is_none()
             || doc["permissions"].as_mapping().map(|v| v.len()) != Some(1)
             || doc["permissions"]["contents"].as_str() != Some("read")
-            || doc["on"].as_mapping().map(|v| v.len()) != Some(1)
+            || doc["on"].as_mapping().map(|v| v.len()) != Some(2)
             || doc["on"]["push"].as_mapping().map(|v| v.len()) != Some(1)
             || doc["on"]["push"]["tags"].as_sequence().map(|v| v.len()) != Some(1)
             || doc["on"]["push"]["tags"][0].as_str() != Some("v*")
+            || doc["on"]["workflow_dispatch"].as_mapping().map(|v| v.len()) != Some(1)
+            || !install_action_gate(doc)
         {
             return false;
         }
         let jobs = &doc["jobs"];
-        if jobs.as_mapping().map(|v| v.len()) != Some(3) {
+        if jobs.as_mapping().map(|v| v.len()) != Some(4) {
             return false;
         }
         let source = &jobs["source"];
@@ -862,7 +864,8 @@ mod native {
         let Some(source_map) = source.as_mapping() else {
             return false;
         };
-        if source_map.len() != 3
+        if source_map.len() != 4
+            || source["if"].as_str() != Some("github.event_name != 'workflow_dispatch'")
             || source["runs-on"].as_str() != Some("ubuntu-24.04")
             || source["outputs"]["prerelease"].as_str()
                 != Some("${{ steps.tag.outputs.prerelease }}")
@@ -924,6 +927,38 @@ mod native {
                     .split_ascii_whitespace()
                     .filter(|arg| arg.starts_with("--prerelease"))
                     .eq([r#"--prerelease="$PRERELEASE""#])
+            })
+    }
+
+    fn install_action_gate(doc: &Value) -> bool {
+        let inputs = &doc["on"]["workflow_dispatch"]["inputs"];
+        let tag = &inputs["tag"];
+        let job = &doc["jobs"]["publish-install-action"];
+        inputs.as_mapping().map(|v| v.len()) == Some(1)
+            && tag.as_mapping().map(|v| v.len()) == Some(3)
+            && tag["type"].as_str() == Some("string")
+            && tag["description"].as_str().is_some()
+            && tag["required"].as_bool() == Some(true)
+            && job.as_mapping().map(|v| v.len()) == Some(5)
+            && job["needs"].as_sequence().is_some_and(|jobs| {
+                jobs.iter().map(Value::as_str).eq([Some("source"), Some("publish")])
+            })
+            && job["permissions"].as_mapping().map(|v| v.len()) == Some(1)
+            && job["permissions"]["contents"].as_str() == Some("write")
+            && job["uses"].as_str() == Some(concat!(
+                "chrono-harness/chrono-harness-copier/.github/workflows/",
+                "publish-component-action.yml@793f403f72306408dfb44b45150bf4be0e436d15",
+            ))
+            && job["with"].as_mapping().map(|v| v.len()) == Some(2)
+            && job["with"]["binary"].as_str() == Some("chrono-diagnostics")
+            && job["with"]["tag"].as_str()
+                == Some("${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}")
+            && job["if"].as_str().is_some_and(|condition| {
+                condition.split_ascii_whitespace().eq(concat!(
+                    "always() && ((github.event_name == 'push' && needs.publish.result == 'success' ",
+                    "&& needs.source.outputs.prerelease == 'false') || ",
+                    "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))",
+                ).split_ascii_whitespace())
             })
     }
 
@@ -1038,6 +1073,12 @@ mod native {
             ("  source:\n", "  source:\n    continue-on-error: true\n"),
             ("tags: ['v*']", "tags: ['*']"),
             ("echo '96dd49fd", "echo '06dd49fd"),
+            ("needs: [source, publish]", "needs: [source]"),
+            ("needs.publish.result == 'success'", "needs.publish.result != 'success'"),
+            ("needs.source.outputs.prerelease == 'false'", "needs.source.outputs.prerelease == 'true'"),
+            ("github.ref == 'refs/heads/dev'", "github.ref != 'refs/heads/dev'"),
+            ("github.event_name != 'workflow_dispatch'", "github.event_name == 'workflow_dispatch'"),
+            ("inputs.tag || github.ref_name", "github.ref_name || inputs.tag"),
         ] {
             assert!(source.contains(original));
             let drift: Value =
