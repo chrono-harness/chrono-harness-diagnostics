@@ -475,7 +475,7 @@ mod native {
                 context = child(0);
                 if context.starts_with("manager-")
                     || context.starts_with("platform-")
-                    || matches!(context, "chrono-ci" | "chrono-host-bootstrap")
+                    || context.starts_with("chrono-")
                     || context == "*"
                 {
                     let mut cursor = node.walk();
