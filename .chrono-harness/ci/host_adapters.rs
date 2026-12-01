@@ -934,6 +934,11 @@ mod native {
         let inputs = &doc["on"]["workflow_dispatch"]["inputs"];
         let tag = &inputs["tag"];
         let job = &doc["jobs"]["publish-install-action"];
+        let expected_condition = concat!(
+            "always() && ((github.event_name == 'push' && needs.publish.result == 'success' ",
+            "&& needs.source.outputs.prerelease == 'false') || ",
+            "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))",
+        );
         inputs.as_mapping().map(|v| v.len()) == Some(1)
             && tag.as_mapping().map(|v| v.len()) == Some(3)
             && tag["type"].as_str() == Some("string")
@@ -957,14 +962,12 @@ mod native {
             && job["with"]["tag"].as_str()
                 == Some(
                     "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}",
-                ) && job["if"].as_str().is_some_and(|condition| {
-            condition.split_ascii_whitespace().eq(concat!(
-                "always() && ((github.event_name == 'push' && needs.publish.result == 'success' ",
-                "&& needs.source.outputs.prerelease == 'false') || ",
-                "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))",
-            )
-            .split_ascii_whitespace())
-        })
+                )
+            && job["if"].as_str().is_some_and(|condition| {
+                condition
+                    .split_ascii_whitespace()
+                    .eq(expected_condition.split_ascii_whitespace())
+            })
     }
 
     // Read each top-level command from the real source step. Formatting and
