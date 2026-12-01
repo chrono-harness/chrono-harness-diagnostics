@@ -1006,7 +1006,7 @@ mod native {
             && job["uses"].as_str()
                 == Some(concat!(
                     "chrono-harness/chrono-harness-copier/.github/workflows/",
-                    "publish-component-action.yml@793f403f72306408dfb44b45150bf4be0e436d15",
+                    "publish-component-action.yml@c4cab7ac98c7b3436ada7548e892ea8157874499",
                 ))
             && job["with"].as_mapping().map(|v| v.len()) == Some(2)
             && job["with"]["binary"].as_str() == Some("chrono-diagnostics")
