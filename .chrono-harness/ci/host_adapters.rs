@@ -475,6 +475,7 @@ mod native {
                 context = child(0);
                 if context.starts_with("manager-")
                     || context.starts_with("platform-")
+                    || matches!(context, "chrono-ci" | "chrono-host-bootstrap")
                     || context == "*"
                 {
                     let mut cursor = node.walk();
@@ -672,6 +673,15 @@ mod native {
             ("platform-Darwin/arm64".into(),"choice=macos-arm64 digest=87b2bd5a1b88a612ee8856df23499404b115870b5a8a8e008763c7cd51c8d412".into()),
             ("platform-Linux/x86_64".into(),"choice=linux-x64 digest=9c12c24f5eac6b6357e5265e2629166cc3005459037f5d747680a99e375ff2ab".into()),
             ("*".into(),"choice=unsupported".into()),
+            (
+                "chrono-ci".into(),
+                r#"executable=${CHRONO_CI_EXECUTABLE:?missing fixed chrono-ci from the installation Action}"#.into(),
+            ),
+            (
+                "chrono-host-bootstrap".into(),
+                r#"executable=${CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE:?missing fixed chrono-host-bootstrap from the installation Action}"#.into(),
+            ),
+            ("*".into(),String::new()),
         ]);
         let required: &[(&str, &str)] = &[
             ("main", "set -eu"),
@@ -681,6 +691,16 @@ mod native {
                 r#"ci_install_choice "manager-$manager_available$hosted""#,
             ),
             (
+                "main",
+                r#"mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX""#,
+            ),
+            ("main", r#"trap 'rm -rf -- "$stage"' EXIT"#),
+            (
+                "main",
+                r#"sed "s|url = \"\(https://github\.com/[^?\" ]*\)\(\?[^\"]*\)\{0,1\}\"|url = \"\1?request=$request\"|\" \
+        .config/mise/conf.d/chrono-harness.toml"#,
+            ),
+            (
                 "platform",
                 r#"ci_install_choice "platform-$(uname -s)/$(uname -m)""#,
             ),
@@ -688,11 +708,6 @@ mod native {
             ("platform", "uname -m"),
             ("unsupported", "echo 'Unsupported runner platform'"),
             ("unsupported", "exit 1"),
-            (
-                "platform",
-                r#"mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX""#,
-            ),
-            ("platform", r#"trap 'rm -rf -- "$stage"' EXIT"#),
             (
                 "platform",
                 r#"curl --fail --silent --show-error --location "https://github.com/jdx/mise/releases/download/v2026.11.12/mise-v2026.11.12-$asset" --output "$manager""#,
@@ -711,9 +726,15 @@ mod native {
                 "set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-host-bootstrap verus",
             ),
             ("main", "mkdir -p .chrono-harness/bin"),
-            ("main", r#""$manager" which "$tool""#),
-            ("main", r#""$manager" install "http:$tool""#),
-            ("main", r#""$manager" which "$tool""#),
+            (
+                r#""$RUNNER_TEMP"/chrono-component.*/"$tool""#,
+                r#"test -x "$executable""#,
+            ),
+            ("*", r#"echo "Invalid verified executable path for $tool""#),
+            ("*", "exit 1"),
+            ("main", r#""$manager" -C "$mise_dir" which "$tool""#),
+            ("main", r#""$manager" -C "$mise_dir" install "http:$tool""#),
+            ("main", r#""$manager" -C "$mise_dir" which "$tool""#),
             (
                 "main",
                 r#"ln -sfn "$executable" ".chrono-harness/bin/$tool""#,
@@ -726,8 +747,10 @@ mod native {
             .map(|(arm, cmd)| (arm.as_str(), cmd.as_str()))
             .collect();
         let hosted_guard = r#"[ "${GITHUB_ACTIONS:-}" = true ]"#;
+        let on_github = r#"[ "$hosted" = 1 ]"#;
+        let fixed_executable = r#"[ -n "$executable" ]"#;
         let path_guard = r#"[ -n "${GITHUB_PATH:-}" ]"#;
-        let lookup = r#"executable=$("$manager" which "$tool" 2>/dev/null)"#;
+        let lookup = r#"executable=$("$manager" -C "$mise_dir" which "$tool" 2>/dev/null)"#;
         let checksum = r#"(cd "$stage" && echo "$digest  mise" | shasum -a 256 -c -)"#;
         let branches: Vec<_> = e
             .branches
@@ -739,31 +762,39 @@ mod native {
             "variable_assignment",
             "test_command variable_assignment else_clause",
             "variable_assignment",
-            "test_command declaration_command",
+            "test_command variable_assignment command variable_assignment variable_assignment redirected_statement declaration_command",
             "variable_name do_group",
-            "if_statement command if_statement",
-            "negated_command command variable_assignment",
+            "variable_assignment if_statement if_statement command if_statement",
+            "test_command case_statement",
+            "test_command case_statement elif_clause",
             "test_command redirected_statement",
         ];
         src.starts_with("#!/bin/sh\n")
             && e.scopes == scopes
             && e.decisions == expected
             && calls == required
-            && e.guards == [hosted_guard, hosted_guard, path_guard]
+            && e.guards
+                == [
+                    hosted_guard,
+                    on_github,
+                    on_github,
+                    fixed_executable,
+                    path_guard,
+                ]
             && branches
                 == [
                     ("function_definition", "ci_install_choice"),
                     ("case_statement", "$1"),
                     ("if_statement", "command -v mise >/dev/null 2>&1"),
                     ("if_statement", hosted_guard),
+                    ("if_statement", on_github),
                     ("case_statement", "$choice"),
                     ("case_statement", "$choice"),
-                    ("if_statement", hosted_guard),
                     ("for_statement", "tool"),
-                    (
-                        "if_statement",
-                        r#"! executable=$("$manager" which "$tool" 2>/dev/null)"#,
-                    ),
+                    ("if_statement", on_github),
+                    ("case_statement", "$tool"),
+                    ("if_statement", fixed_executable),
+                    ("case_statement", "$executable"),
                     ("if_statement", path_guard),
                 ]
             && e.assignments
@@ -772,18 +803,25 @@ mod native {
                     "manager_available=0",
                     "hosted=1",
                     "hosted=0",
+                    "mise_dir=$PWD",
+                    r#"stage=$(mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX")"#,
+                    "mise_dir=$stage",
+                    r#"request=${stage##*/}"#,
+                    r#"MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
                     "manager=mise",
                     "asset=$choice",
-                    r#"stage=$(mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX")"#,
                     "manager=$stage/mise",
-                    r#"MISE_TRUSTED_CONFIG_PATHS="$PWD""#,
+                    "executable=",
+                    r#"executable=${CHRONO_CI_EXECUTABLE:?missing fixed chrono-ci from the installation Action}"#,
+                    r#"executable=${CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE:?missing fixed chrono-host-bootstrap from the installation Action}"#,
                     lookup,
-                    r#"executable=$("$manager" which "$tool")"#,
+                    r#"executable=$("$manager" -C "$mise_dir" which "$tool")"#,
                 ]
             && e.redirects
                 == [
                     ">/dev/null",
                     "2>&1",
+                    r#"> "$stage/mise.toml""#,
                     ">&2",
                     ">&2",
                     "2>/dev/null",
@@ -791,11 +829,12 @@ mod native {
                 ]
             && e.logic
                 == [
+                    r#"export MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
                     checksum,
                     r#"cd "$stage" && echo "$digest  mise" | shasum -a 256 -c -"#,
                     r#"echo "$digest  mise" | shasum -a 256 -c -"#,
-                    r#"export MISE_TRUSTED_CONFIG_PATHS="$PWD""#,
-                    r#"! executable=$("$manager" which "$tool" 2>/dev/null)"#,
+                    "elif_clause",
+                    r#"! executable=$("$manager" -C "$mise_dir" which "$tool" 2>/dev/null)"#,
                 ]
     }
 
@@ -817,6 +856,17 @@ mod native {
             ("for tool;", "for tool in one;"),
             ("hosted=1; else hosted=0", "hosted=0; else hosted=1"),
             ("manager=$stage/mise", "manager=mise"),
+            ("?request=$request", "?request=cached"),
+            (
+                "chrono-ci) executable=",
+                "chrono-host-bootstrap) executable=",
+            ),
+            (
+                "CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
+                "CHRONO_CI_EXECUTABLE",
+            ),
+            (r#""$RUNNER_TEMP"/chrono-component.*/"$tool""#, "*"),
+            (r#"test -x "$executable""#, "true"),
             (r#">> "$GITHUB_PATH""#, r#"> "$GITHUB_PATH""#),
         ] {
             assert!(src.contains(before));
