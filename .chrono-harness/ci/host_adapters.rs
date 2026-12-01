@@ -941,25 +941,30 @@ mod native {
             && tag["required"].as_bool() == Some(true)
             && job.as_mapping().map(|v| v.len()) == Some(5)
             && job["needs"].as_sequence().is_some_and(|jobs| {
-                jobs.iter().map(Value::as_str).eq([Some("source"), Some("publish")])
+                jobs.iter()
+                    .map(Value::as_str)
+                    .eq([Some("source"), Some("publish")])
             })
             && job["permissions"].as_mapping().map(|v| v.len()) == Some(1)
             && job["permissions"]["contents"].as_str() == Some("write")
-            && job["uses"].as_str() == Some(concat!(
-                "chrono-harness/chrono-harness-copier/.github/workflows/",
-                "publish-component-action.yml@793f403f72306408dfb44b45150bf4be0e436d15",
-            ))
+            && job["uses"].as_str()
+                == Some(concat!(
+                    "chrono-harness/chrono-harness-copier/.github/workflows/",
+                    "publish-component-action.yml@793f403f72306408dfb44b45150bf4be0e436d15",
+                ))
             && job["with"].as_mapping().map(|v| v.len()) == Some(2)
             && job["with"]["binary"].as_str() == Some("chrono-diagnostics")
             && job["with"]["tag"].as_str()
-                == Some("${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}")
-            && job["if"].as_str().is_some_and(|condition| {
-                condition.split_ascii_whitespace().eq(concat!(
-                    "always() && ((github.event_name == 'push' && needs.publish.result == 'success' ",
-                    "&& needs.source.outputs.prerelease == 'false') || ",
-                    "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))",
-                ).split_ascii_whitespace())
-            })
+                == Some(
+                    "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}",
+                ) && job["if"].as_str().is_some_and(|condition| {
+            condition.split_ascii_whitespace().eq(concat!(
+                "always() && ((github.event_name == 'push' && needs.publish.result == 'success' ",
+                "&& needs.source.outputs.prerelease == 'false') || ",
+                "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))",
+            )
+            .split_ascii_whitespace())
+        })
     }
 
     // Read each top-level command from the real source step. Formatting and
@@ -1074,11 +1079,26 @@ mod native {
             ("tags: ['v*']", "tags: ['*']"),
             ("echo '96dd49fd", "echo '06dd49fd"),
             ("needs: [source, publish]", "needs: [source]"),
-            ("needs.publish.result == 'success'", "needs.publish.result != 'success'"),
-            ("needs.source.outputs.prerelease == 'false'", "needs.source.outputs.prerelease == 'true'"),
-            ("github.ref == 'refs/heads/dev'", "github.ref != 'refs/heads/dev'"),
-            ("github.event_name != 'workflow_dispatch'", "github.event_name == 'workflow_dispatch'"),
-            ("inputs.tag || github.ref_name", "github.ref_name || inputs.tag"),
+            (
+                "needs.publish.result == 'success'",
+                "needs.publish.result != 'success'",
+            ),
+            (
+                "needs.source.outputs.prerelease == 'false'",
+                "needs.source.outputs.prerelease == 'true'",
+            ),
+            (
+                "github.ref == 'refs/heads/dev'",
+                "github.ref != 'refs/heads/dev'",
+            ),
+            (
+                "github.event_name != 'workflow_dispatch'",
+                "github.event_name == 'workflow_dispatch'",
+            ),
+            (
+                "inputs.tag || github.ref_name",
+                "github.ref_name || inputs.tag",
+            ),
         ] {
             assert!(source.contains(original));
             let drift: Value =
