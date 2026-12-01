@@ -475,7 +475,7 @@ mod native {
                 context = child(0);
                 if context.starts_with("manager-")
                     || context.starts_with("platform-")
-                    || matches!(context, "chrono-ci" | "chrono-host-bootstrap")
+                    || context.starts_with("chrono-")
                     || context == "*"
                 {
                     let mut cursor = node.walk();
@@ -673,16 +673,43 @@ mod native {
             ("platform-Darwin/arm64".into(),"choice=macos-arm64 digest=87b2bd5a1b88a612ee8856df23499404b115870b5a8a8e008763c7cd51c8d412".into()),
             ("platform-Linux/x86_64".into(),"choice=linux-x64 digest=9c12c24f5eac6b6357e5265e2629166cc3005459037f5d747680a99e375ff2ab".into()),
             ("*".into(),"choice=unsupported".into()),
-            (
-                "chrono-ci".into(),
-                r#"executable=${CHRONO_CI_EXECUTABLE:?missing fixed chrono-ci from the installation Action}"#.into(),
-            ),
-            (
-                "chrono-host-bootstrap".into(),
-                r#"executable=${CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE:?missing fixed chrono-host-bootstrap from the installation Action}"#.into(),
-            ),
-            ("*".into(),String::new()),
         ]);
+        let fixed_components = [
+            ("chrono-harness", "CHRONO_CI_HARNESS_EXECUTABLE"),
+            ("chrono-worktree", "CHRONO_CI_WORKTREE_EXECUTABLE"),
+            ("chrono-diagnostics", "CHRONO_CI_DIAGNOSTICS_EXECUTABLE"),
+            ("chrono-judge-ci", "CHRONO_CI_JUDGE_CI_EXECUTABLE"),
+            ("chrono-judge-routes", "CHRONO_CI_JUDGE_ROUTES_EXECUTABLE"),
+            (
+                "chrono-judge-registration",
+                "CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE",
+            ),
+            (
+                "chrono-judge-projects",
+                "CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE",
+            ),
+            ("chrono-judge-filemap", "CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE"),
+            ("chrono-ci", "CHRONO_CI_EXECUTABLE"),
+            (
+                "chrono-host-bootstrap",
+                "CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
+            ),
+        ];
+        let fixed_assignments: Vec<_> = fixed_components
+            .iter()
+            .map(|(tool, variable)| {
+                format!(
+                    "executable=${{{variable}:?missing fixed {tool} from the installation Action}}"
+                )
+            })
+            .collect();
+        expected.extend(
+            fixed_components
+                .iter()
+                .zip(&fixed_assignments)
+                .map(|((tool, _), executable)| ((*tool).to_owned(), executable.clone())),
+        );
+        expected.push(("*".into(), String::new()));
         let required: &[(&str, &str)] = &[
             ("main", "set -eu"),
             ("main", "command -v mise"),
@@ -769,6 +796,26 @@ mod native {
             "test_command case_statement elif_clause",
             "test_command redirected_statement",
         ];
+        let mut expected_assignments = vec![
+            "manager_available=1",
+            "manager_available=0",
+            "hosted=1",
+            "hosted=0",
+            "mise_dir=$PWD",
+            r#"stage=$(mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX")"#,
+            "mise_dir=$stage",
+            r#"request=${stage##*/}"#,
+            r#"MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
+            "manager=mise",
+            "asset=$choice",
+            "manager=$stage/mise",
+            "executable=",
+        ];
+        expected_assignments.extend(fixed_assignments.iter().map(String::as_str));
+        expected_assignments.extend([
+            lookup,
+            r#"executable=$("$manager" -C "$mise_dir" which "$tool")"#,
+        ]);
         src.starts_with("#!/bin/sh\n")
             && e.scopes == scopes
             && e.decisions == expected
@@ -797,26 +844,7 @@ mod native {
                     ("case_statement", "$executable"),
                     ("if_statement", path_guard),
                 ]
-            && e.assignments
-                == [
-                    "manager_available=1",
-                    "manager_available=0",
-                    "hosted=1",
-                    "hosted=0",
-                    "mise_dir=$PWD",
-                    r#"stage=$(mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX")"#,
-                    "mise_dir=$stage",
-                    r#"request=${stage##*/}"#,
-                    r#"MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
-                    "manager=mise",
-                    "asset=$choice",
-                    "manager=$stage/mise",
-                    "executable=",
-                    r#"executable=${CHRONO_CI_EXECUTABLE:?missing fixed chrono-ci from the installation Action}"#,
-                    r#"executable=${CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE:?missing fixed chrono-host-bootstrap from the installation Action}"#,
-                    lookup,
-                    r#"executable=$("$manager" -C "$mise_dir" which "$tool")"#,
-                ]
+            && e.assignments == expected_assignments
             && e.redirects
                 == [
                     ">/dev/null",
