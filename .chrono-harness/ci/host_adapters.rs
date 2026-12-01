@@ -17,17 +17,15 @@ pub fn manager(available: bool, hosted: bool) -> (action: Manager)
     if available { Manager::Existing } else if hosted { Manager::Platform } else { Manager::Unavailable }
 }
 
-/// These are the consecutive commands rendered into source.steps[1].run.
+/// These are the consecutive commands rendered into source.steps[2].run.
 /// The shell is required to start with errexit; a failed command ends the job.
 #[derive(Clone, Copy)]
-pub enum Stage { Prepare, Download, VerifyAndChmod, CheckTag }
+pub enum Stage { Prepare, CheckTag }
 pub fn source_steps() -> (steps: Vec<Stage>)
-    ensures steps@ == seq![Stage::Prepare, Stage::Download, Stage::VerifyAndChmod, Stage::CheckTag],
+    ensures steps@ == seq![Stage::Prepare, Stage::CheckTag],
 {
     let mut steps = Vec::new();
     steps.push(Stage::Prepare);
-    steps.push(Stage::Download);
-    steps.push(Stage::VerifyAndChmod);
     steps.push(Stage::CheckTag);
     steps
 }
@@ -260,6 +258,14 @@ mod native {
             .collect()
     }
 
+    fn valid_release_revision(sha: &str) -> bool {
+        sha.len() == 40
+            && sha
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && !sha.bytes().all(|b| b == b'0')
+    }
+
     fn pinned_release_verifier(workflow: &str) -> Option<String> {
         let prefix = "        uses: chrono-harness/chrono-harness-host-release@";
         let mut used = None;
@@ -270,13 +276,7 @@ mod native {
                 continue;
             };
             let sha = reference.strip_suffix('\n')?;
-            if sha.len() != 40
-                || !sha
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                || sha.bytes().all(|b| b == b'0')
-                || used.is_some_and(|other| other != sha)
-            {
+            if !valid_release_revision(sha) || used.is_some_and(|other| other != sha) {
                 return None;
             }
             used = Some(sha);
@@ -926,18 +926,30 @@ mod native {
         let Some(steps) = source["steps"].as_sequence() else {
             return false;
         };
-        if steps.len() != 2 {
+        if steps.len() != 3 {
             return false;
         }
         let checkout = &steps[0];
-        let decision = &steps[1];
+        let installer = &steps[1];
+        let decision = &steps[2];
         if checkout.as_mapping().map(|x| x.len()) != Some(2)
             || checkout["uses"].as_str()
                 != Some("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1")
             || checkout["with"].as_mapping().map(|x| x.len()) != Some(2)
             || checkout["with"]["fetch-depth"].as_i64() != Some(0)
             || checkout["with"]["persist-credentials"].as_bool() != Some(false)
-            || decision.as_mapping().map(|x| x.len()) != Some(4)
+            || installer.as_mapping().map(|x| x.len()) != Some(3)
+            || installer["name"].as_str().is_none()
+            || installer["id"].as_str() != Some("host-release")
+            || !installer["uses"].as_str().is_some_and(|reference| {
+                reference
+                    .strip_prefix("chrono-harness/chrono-harness-host-release@")
+                    .is_some_and(valid_release_revision)
+            })
+            || decision.as_mapping().map(|x| x.len()) != Some(5)
+            || decision["env"].as_mapping().map(|x| x.len()) != Some(1)
+            || decision["env"]["HOST_RELEASE"].as_str()
+                != Some("${{ steps.host-release.outputs.executable }}")
             || decision["id"].as_str() != Some("tag")
             || decision["name"].as_str().is_none()
             || decision["shell"].as_str() != Some("bash")
@@ -1048,47 +1060,13 @@ mod native {
         };
         for stage in source_steps() {
             let valid = match stage {
-                Stage::Prepare => {
-                    take("command", &["set", "-euo", "pipefail"])
-                        && take(
-                            "variable_assignment",
-                            &[
-                                "directory",
-                                r#"$(mktemp -d "$RUNNER_TEMP/tag-check.XXXXXXXX")"#,
-                            ],
-                        )
-                        && take("command", &["trap", r#"'rm -rf -- "$directory"'"#, "EXIT"])
-                }
-                Stage::Download => take(
-                    "command",
-                    &[
-                        "curl",
-                        "--fail",
-                        "--silent",
-                        "--show-error",
-                        "--location",
-                        "'https://github.com/chrono-harness/chrono-harness-host-release/releases/download/v0.1.3/chrono-host-release-linux-x86_64'",
-                        "--output",
-                        r#""$directory/chrono-host-release""#,
-                    ],
-                ),
-                Stage::VerifyAndChmod => {
-                    take(
-                        "subshell",
-                        &[
-                            r#"cd "$directory" && echo '96dd49fd2c6ad7bac8938ac351459e9b8751f7c917a7239e15994b26771a9a4e  chrono-host-release' | sha256sum --check --status"#,
-                        ],
-                    ) && take(
-                        "command",
-                        &["chmod", "700", r#""$directory/chrono-host-release""#],
-                    )
-                }
+                Stage::Prepare => take("command", &["set", "-euo", "pipefail"]),
                 Stage::CheckTag => {
                     take(
                         "variable_assignment",
                         &[
                             "prerelease",
-                            r#"$("$directory/chrono-host-release" check-pushed-tag "$GITHUB_REF_NAME" --prerelease)"#,
+                            r#"$("$HOST_RELEASE" check-pushed-tag "$GITHUB_REF_NAME" --prerelease)"#,
                         ],
                     ) && take(
                         "redirected_statement",
@@ -1112,7 +1090,14 @@ mod native {
         let doc: Value = serde_yaml::from_str(source).unwrap();
         assert!(tag_gate(&doc));
         for (original, replacement) in [
-            ("--check --status", "--status"),
+            (
+                "chrono-harness/chrono-harness-host-release@",
+                "another-owner/chrono-harness-host-release@",
+            ),
+            (
+                "steps.host-release.outputs.executable",
+                "steps.tag.outputs.executable",
+            ),
             (
                 "check-pushed-tag \"$GITHUB_REF_NAME\"",
                 "check-pushed-tag main",
@@ -1131,7 +1116,10 @@ mod native {
             (r#"--prerelease="$PRERELEASE""#, "--prerelease=false"),
             ("  source:\n", "  source:\n    continue-on-error: true\n"),
             ("tags: ['v*']", "tags: ['*']"),
-            ("echo '96dd49fd", "echo '06dd49fd"),
+            (
+                "8cea129e9105f363eb08642ec98e13e6561afe22",
+                "component-actions/stable",
+            ),
             ("needs: [source, publish]", "needs: [source]"),
             (
                 "needs.publish.result == 'success'",
