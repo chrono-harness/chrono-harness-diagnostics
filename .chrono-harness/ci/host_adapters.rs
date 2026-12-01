@@ -697,7 +697,7 @@ mod native {
             ("main", r#"trap 'rm -rf -- "$stage"' EXIT"#),
             (
                 "main",
-                r#"sed "s|url = \"\(https://github\.com/[^?\" ]*\)\(\?[^\"]*\)\{0,1\}\"|url = \"\1?request=$request\"|\" \
+                r#"sed "s|url = \"\(https://github\.com/[^?\" ]*\)\(\?[^\"]*\)\{0,1\}\"|url = \"\1?request=$request\"|" \
         .config/mise/conf.d/chrono-harness.toml"#,
             ),
             (
