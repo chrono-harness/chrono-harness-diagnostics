@@ -271,7 +271,9 @@ mod native {
             };
             let sha = reference.strip_suffix('\n')?;
             if sha.len() != 40
-                || !sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                || !sha
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
                 || sha.bytes().all(|b| b == b'0')
                 || used.is_some_and(|other| other != sha)
             {
@@ -288,10 +290,20 @@ mod native {
     fn release_verifier_requires_one_pinned_revision() {
         let (_, workflow) = deployed_roadmap();
         let prefix = "        uses: chrono-harness/chrono-harness-host-release@";
-        let original = workflow.lines().find_map(|line| line.strip_prefix(prefix)).unwrap();
-        let alternative = if original.starts_with('a') { "b".repeat(40) } else { "a".repeat(40) };
+        let original = workflow
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix))
+            .unwrap();
+        let alternative = if original.starts_with('a') {
+            "b".repeat(40)
+        } else {
+            "a".repeat(40)
+        };
         let all = workflow.replace(original, &alternative);
-        assert_eq!(pinned_release_verifier(workflow), pinned_release_verifier(&all));
+        assert_eq!(
+            pinned_release_verifier(workflow),
+            pinned_release_verifier(&all)
+        );
         let one = workflow.replacen(original, &alternative, 1);
         assert!(pinned_release_verifier(&one).is_none());
         assert!(pinned_release_verifier(&workflow.replace(original, "stable")).is_none());
