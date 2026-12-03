@@ -22,7 +22,7 @@ runs:
     - id: judge-projects
       uses: chrono-harness/chrono-harness-judge-projects@9073de94ee004271f2181fddea56a4306747e876
     - id: judge-filemap
-      uses: chrono-harness/chrono-harness-judge-filemap@4642a355babeb084c21463af12242abc04b9c017
+      uses: chrono-harness/chrono-harness-judge-filemap@b5a5da0a9d10264d0a9f23fa6d36e9b5cb5a0cc3
     - shell: bash
       env:
         CI_EXECUTABLE: ${{ steps.ci.outputs.executable }}
