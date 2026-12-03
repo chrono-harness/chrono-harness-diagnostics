@@ -25,6 +25,7 @@ if [ "$(uname -s)" = Linux ]; then
   cat > "$scratch/trace-cc" <<'LINKER'
 #!/bin/sh
 trace=$(mktemp "$CHRONO_NATIVE_SCRATCH/link-trace.XXXXXXXX")
+printf '%s\n' "$@" > "$trace.argv"
 /usr/bin/cc -Wl,--trace "$@" > "$trace"
 status=$?
 cat "$trace"
@@ -83,7 +84,7 @@ system_libraries = set()
 link_commands = 0
 for log in sys.argv[1:]:
     for line in Path(log).read_text().splitlines():
-        if "rustc_codegen_ssa::back::link env " not in line:
+        if "rustc_codegen_ssa::back::link " not in line or "-o" not in line:
             continue
         argv = shlex.split(line)
         link_commands += 1
@@ -100,9 +101,12 @@ if sdk:
     for tool in ("cc", "clang", "ld", "ar"):
         paths.add(command("xcrun", "--find", tool))
 else:
-    for trace in Path(sys.argv[1]).parent.glob("link-trace.*"):
+    trace_dir = Path(sys.argv[1]).parent
+    traces = list(trace_dir.glob("link-trace.*"))
+    print(json.dumps({"actual_link_driver_calls": sum(p.suffix == ".argv" for p in traces)}))
+    for trace in traces:
         for line in trace.read_text().splitlines():
-            path = Path(line.strip())
+            path = Path(line.strip().split("(", 1)[0])
             if path.is_absolute() and path.is_file() and not str(path).startswith(str(Path(sys.argv[1]).parent) + "/"):
                 paths.add(os.path.normpath(path))
     for name in ("cc", "ld", "as", "ar"):
