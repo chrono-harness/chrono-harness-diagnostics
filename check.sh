@@ -21,6 +21,18 @@ cargo fmt --check --manifest-path crates/diagnostics/Cargo.toml
 cargo fmt --check --manifest-path crates/diagnostics-tests/Cargo.toml
 product=crates/diagnostics/Cargo.toml
 # Measure the real host linker inputs for issue #101 in this candidate.
+if [ "$(uname -s)" = Linux ]; then
+  cat > "$scratch/trace-cc" <<'LINKER'
+#!/bin/sh
+trace=$(mktemp "$CHRONO_NATIVE_SCRATCH/link-trace.XXXXXXXX")
+/usr/bin/cc -Wl,--trace "$@" > "$trace"
+status=$?
+cat "$trace"
+exit "$status"
+LINKER
+  chmod 700 "$scratch/trace-cc"
+  export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C linker=$scratch/trace-cc"
+fi
 export RUSTC_LOG=rustc_codegen_ssa::back::link=info
 if cargo build --locked --message-format=json-render-diagnostics --manifest-path "$product" > "$scratch/build.jsonl" 2>"$scratch/product-link.log" &&
    cargo test --locked --manifest-path crates/diagnostics-tests/Cargo.toml 2>"$scratch/tests-link.log"; then
@@ -66,7 +78,7 @@ def observe(path):
 
 paths = set()
 sysroot = Path(command("rustc", "--print", "sysroot"))
-sdk = Path(command("xcrun", "--show-sdk-path"))
+sdk = Path(command("xcrun", "--show-sdk-path")) if sys.platform == "darwin" else None
 system_libraries = set()
 link_commands = 0
 for log in sys.argv[1:]:
@@ -84,8 +96,20 @@ for log in sys.argv[1:]:
                 sdk = Path(argv[index + 1])
 print(json.dumps({"link_commands": link_commands, "sysroot": str(sysroot),
                   "sdk": str(sdk), "libraries": sorted(system_libraries)}))
-for tool in ("cc", "clang", "ld", "ar"):
-    paths.add(command("xcrun", "--find", tool))
+if sdk:
+    for tool in ("cc", "clang", "ld", "ar"):
+        paths.add(command("xcrun", "--find", tool))
+else:
+    for trace in Path(sys.argv[1]).parent.glob("link-trace.*"):
+        for line in trace.read_text().splitlines():
+            path = Path(line.strip())
+            if path.is_absolute() and path.is_file() and not str(path).startswith(str(Path(sys.argv[1]).parent) + "/"):
+                paths.add(os.path.normpath(path))
+    for name in ("cc", "ld", "as", "ar"):
+        path = shutil.which(name)
+        if path:
+            paths.add(path)
+    paths.add(command("/usr/bin/cc", "-print-prog-name=collect2"))
 for tool in ("cargo", "rustc", "rustfmt"):
     paths.add(command("rustup", "which", tool))
 for tool in ("git", "bash", "rustup", "cargo", "rustc", "mise", "cc", "ar", "verus", "chrono-host-bootstrap"):
@@ -95,7 +119,7 @@ for tool in ("git", "bash", "rustup", "cargo", "rustc", "mise", "cc", "ar", "ver
 paths.update(("/bin/bash", "/usr/bin/git"))
 # The same absolute Git program identifies both macOS host policies.
 print(json.dumps({"system_git_version": command("/usr/bin/git", "--version")}))
-for name in sorted(system_libraries):
+for name in sorted(system_libraries) if sdk else []:
     path = sdk / "usr/lib" / ("lib" + name + ".tbd")
     paths.add(str(path))
     if path.is_file():
