@@ -29,6 +29,7 @@ mise run harness-setup
 
 下方是本次检出可直接阅读的规则。开始任务时运行 `mise run harness-setup`，它会安装所选工具并按本仓规则选择刷新下方正文。成功后重新阅读本文件。上游暂时不可达时，命令报告失败并保留已有正文。本仓追加说明写在生成块外。规则来源与许可见 [来源说明](docs/licenses/methodology-attribution.md) 和 [Apache-2.0](docs/licenses/trureturing-Apache-2.0.txt)。
 
+
 <!-- chrono-instructions:begin -->
 本文件由登记规则生成。请修改登记源后重新生成，不要单独编辑本文件。生成成功不代表规则已被遵守或检查已执行。
 

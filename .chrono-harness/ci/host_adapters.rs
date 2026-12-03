@@ -105,9 +105,9 @@ pub fn selected_mise_manifest() -> (s: &'static str) {
 pub fn tool_installer() -> (s: &'static str) { include_str!("../install-tools.sh") }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "e88d4e55d8a2e37d7b3a09b9b47e84cc7d4c70eadd42c75bc650da87d953f6da"@),
+    ensures accepted == (digest@ == "d20309083de95a1459bef0ed8b56a53d092ddb85669fc006337cde2d167530af"@),
 {
-    *digest == "e88d4e55d8a2e37d7b3a09b9b47e84cc7d4c70eadd42c75bc650da87d953f6da".to_string()
+    *digest == "d20309083de95a1459bef0ed8b56a53d092ddb85669fc006337cde2d167530af".to_string()
 }
 
 pub fn installer() -> (s: &'static str) { include_str!("install.sh") }
@@ -130,9 +130,9 @@ pub fn roadmap_repository(checkout: bool, owner_id: u64, repo_id: u64) -> (accep
 }
 /// The native caller hashes the actual UTF-8 bytes embedded above.
 pub fn roadmap_matches(script: &String, workflow: &String) -> (accepted: bool)
-    ensures accepted == (script@ == "86e97ab0ed63be36d37d32e7d164da4e226c6f616685ad4ce1dd75f814095f8a"@ && workflow@ == "e7f323fad88a107482a042b70cc26ac3f18a1472cd0f086b0b8277b5067f412e"@),
+    ensures accepted == (script@ == "e658d175ae45dd926038baeea0431ed0795d752c79d3413c1fd03dc0e9703ed0"@ && workflow@ == "e7f323fad88a107482a042b70cc26ac3f18a1472cd0f086b0b8277b5067f412e"@),
 {
-    *script == "86e97ab0ed63be36d37d32e7d164da4e226c6f616685ad4ce1dd75f814095f8a".to_string() && *workflow == "e7f323fad88a107482a042b70cc26ac3f18a1472cd0f086b0b8277b5067f412e".to_string()
+    *script == "e658d175ae45dd926038baeea0431ed0795d752c79d3413c1fd03dc0e9703ed0".to_string() && *workflow == "e7f323fad88a107482a042b70cc26ac3f18a1472cd0f086b0b8277b5067f412e".to_string()
 }
 }
 
@@ -769,7 +769,7 @@ mod native {
             ("unavailable", "exit 1"),
             (
                 "main",
-                "set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-host-bootstrap verus",
+                "set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-host-bootstrap verus chrono-inputs chrono-judge-cost chrono-judge-mixed chrono-judge-workflow",
             ),
             ("main", "mkdir -p .chrono-harness/bin"),
             (
