@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "status": "proposed",
+  "status": "active",
   "files": [
     {
       "path": "spec/catalog.json",
@@ -1670,6 +1670,11 @@
       "kind": "runtime-input",
       "from": "environment:VERUS",
       "to": "project:diagnostics-tests"
+    },
+    {
+      "kind": "test-execution",
+      "from": "project:diagnostics",
+      "to": "test:diagnostics-tests"
     }
   ],
   "cost_models": {

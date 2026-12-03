@@ -30,7 +30,7 @@ jobs:
   detect:
     if: ${{ github.event.deleted != true && !(github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.created == true)) }}
     name: Detect registered DELTA
-    runs-on: "ubuntu-24.04"
+    runs-on: "macos-15"
     timeout-minutes: 45
     outputs:
       detection: ${{ steps.detect.outputs.detection }}
@@ -78,7 +78,7 @@ jobs:
     name: "Diagnostics / proofs and consumers"
     needs: detect
     if: ${{ needs.detect.outputs.unit_diagnostics == 'true' }}
-    runs-on: "ubuntu-24.04"
+    runs-on: "macos-15"
     timeout-minutes: 45
     steps:
       - name: Check out exact candidate
@@ -120,7 +120,7 @@ jobs:
     name: "check"
     needs: ["detect","unit_diagnostics"]
     if: ${{ always() && needs.detect.result != 'skipped' }}
-    runs-on: "ubuntu-24.04"
+    runs-on: "macos-15"
     timeout-minutes: 45
     steps:
       - name: Check out exact candidate
@@ -156,7 +156,7 @@ jobs:
           include-hidden-files: true
   standalone:
     if: ${{ github.event.deleted != true && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.created == true)) }}
-    runs-on: "ubuntu-24.04"
+    runs-on: "macos-15"
     timeout-minutes: 45
     steps:
       - name: Check out exact candidate

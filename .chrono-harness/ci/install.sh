@@ -80,19 +80,3 @@ for tool; do
         dirname "$executable" >> "$GITHUB_PATH"
     fi
 done
-
-# Record native tool identities for the pending Diagnostics configuration.
-python3 - <<'VERSION_OBSERVATION'
-import json, os, pathlib, subprocess
-env = dict(os.environ)
-def output(*argv):
-    result = subprocess.run(argv, env=env, text=True, capture_output=True)
-    if result.returncode: return {'exit':result.returncode, 'stderr':result.stderr.strip()}
-    return result.stdout.rstrip('\n')
-programs = {p:output(p, '--version') for p in ('/bin/bash','cargo','rustc','rustup','rustfmt')}
-result = {'versions':programs}
-if os.uname().sysname == 'Darwin':
-    sdk = pathlib.Path(output('xcrun','--sdk','macosx','--show-sdk-path'))
-    result.update(sdk=str(sdk),root_link=os.readlink(sdk) if sdk.is_symlink() else None,resolved=str(sdk.resolve()))
-print('DIAGNOSTICS_NATIVE_VERSION ' + json.dumps(result))
-VERSION_OBSERVATION

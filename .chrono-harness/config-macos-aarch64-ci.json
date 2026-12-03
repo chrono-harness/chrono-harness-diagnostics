@@ -1,7 +1,7 @@
 {
   "schema_version": 4,
-  "status": "proposed",
-  "enforcement": "not-implemented",
+  "status": "active",
+  "enforcement": "enabled",
   "runner": {
     "path": ".chrono-harness/bin/chrono-harness",
     "version": "0.1.34",
@@ -250,11 +250,15 @@
       },
       {
         "id": "sdk-usr-lib-libsystem-tbd",
-        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libSystem.tbd",
+        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/usr/lib/libSystem.tbd",
         "sdk_alias": {
           "platform": "macos-aarch64",
-          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
           "links": [
+            {
+              "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
+              "target": "MacOSX.sdk"
+            },
             {
               "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libSystem.tbd",
               "target": "libSystem.B.tbd"
@@ -267,11 +271,15 @@
       },
       {
         "id": "sdk-usr-lib-libc-tbd",
-        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libc.tbd",
+        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/usr/lib/libc.tbd",
         "sdk_alias": {
           "platform": "macos-aarch64",
-          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
           "links": [
+            {
+              "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
+              "target": "MacOSX.sdk"
+            },
             {
               "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libc.tbd",
               "target": "libSystem.tbd"
@@ -288,11 +296,15 @@
       },
       {
         "id": "sdk-usr-lib-libiconv-tbd",
-        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libiconv.tbd",
+        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/usr/lib/libiconv.tbd",
         "sdk_alias": {
           "platform": "macos-aarch64",
-          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
           "links": [
+            {
+              "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
+              "target": "MacOSX.sdk"
+            },
             {
               "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libiconv.tbd",
               "target": "libiconv.2.tbd"
@@ -305,11 +317,15 @@
       },
       {
         "id": "sdk-usr-lib-libm-tbd",
-        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libm.tbd",
+        "location": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/usr/lib/libm.tbd",
         "sdk_alias": {
           "platform": "macos-aarch64",
-          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+          "sdk_root": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
           "links": [
+            {
+              "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
+              "target": "MacOSX.sdk"
+            },
             {
               "path": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib/libm.tbd",
               "target": "libSystem.tbd"
@@ -919,10 +935,8 @@
     "input": "git-executable"
   },
   "input_closure": {
-    "status": "incomplete",
-    "unresolved": [
-      "Confirm the native tool and linker declarations via the host bootstrap and both endpoint captures."
-    ],
+    "status": "declared-complete",
+    "unresolved": [],
     "bindings": [
       {
         "id": "execute-registration",
@@ -1329,7 +1343,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": null
+      "expected_version": "GNU bash, version 3.2.57(1)-release (arm64-apple-darwin24)\nCopyright (C) 2007 Free Software Foundation, Inc."
     },
     {
       "id": "chrono-host-bootstrap",
@@ -1347,7 +1361,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": null
+      "expected_version": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)"
     },
     {
       "id": "rustc",
@@ -1356,7 +1370,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": null
+      "expected_version": "rustc 1.95.0 (59807616e 2026-04-14)"
     },
     {
       "id": "rustup",
@@ -1365,7 +1379,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": null
+      "expected_version": "rustup 1.29.3 (2026-11-02)"
     },
     {
       "id": "rustfmt",
@@ -1374,7 +1388,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": null
+      "expected_version": "rustfmt 1.9.0-stable (59807616e1 2026-04-14)"
     }
   ],
   "semantic_fields": [],
