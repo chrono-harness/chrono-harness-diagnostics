@@ -185,6 +185,8 @@ pub fn serve_to_fd(
     serve(root, producer, input, BufWriter::new(file))
 }
 
+/// Replay producer events and deliver the recorded errors in the final reply.
+/// After that reply is flushed, return status 0 for success or 2 for recorded errors.
 #[cfg(not(verus_keep_ghost))]
 pub fn serve(
     root: Option<&Path>,
