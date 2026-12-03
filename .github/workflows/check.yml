@@ -47,6 +47,7 @@ jobs:
             .chrono-harness/
             .github/workflows/check.yml
             .config/mise/conf.d/
+            rust-toolchain.toml
           persist-credentials: true
       - name: Install registered Chrono components
         uses: $/.chrono-harness/ci/fixed-components

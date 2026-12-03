@@ -69,7 +69,8 @@
       "sparse_checkout": [
         ".chrono-harness/",
         ".github/workflows/check.yml",
-        ".config/mise/conf.d/"
+        ".config/mise/conf.d/",
+        "rust-toolchain.toml"
       ],
       "evidence_directory": ".chrono-harness/state/detection/"
     },

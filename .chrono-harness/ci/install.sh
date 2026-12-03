@@ -84,9 +84,11 @@ done
 # Record native tool identities for the pending Diagnostics configuration.
 python3 - <<'VERSION_OBSERVATION'
 import json, os, pathlib, subprocess
-env = dict(os.environ, RUSTUP_TOOLCHAIN='1.95.0')
+env = dict(os.environ)
 def output(*argv):
-    return subprocess.check_output(argv, env=env, text=True, stderr=subprocess.DEVNULL).rstrip('\n')
+    result = subprocess.run(argv, env=env, text=True, capture_output=True)
+    if result.returncode: return {'exit':result.returncode, 'stderr':result.stderr.strip()}
+    return result.stdout.rstrip('\n')
 programs = {p:output(p, '--version') for p in ('/bin/bash','cargo','rustc','rustup','rustfmt')}
 result = {'versions':programs}
 if os.uname().sysname == 'Darwin':
