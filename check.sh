@@ -92,7 +92,9 @@ for tool in ("git", "bash", "rustup", "cargo", "rustc", "mise", "cc", "ar", "ver
     tool_path = shutil.which(tool)
     if tool_path:
         paths.add(tool_path)
-paths.add("/bin/bash")
+paths.update(("/bin/bash", "/usr/bin/git"))
+# The same absolute Git program identifies both macOS host policies.
+print(json.dumps({"system_git_version": command("/usr/bin/git", "--version")}))
 for name in sorted(system_libraries):
     path = sdk / "usr/lib" / ("lib" + name + ".tbd")
     paths.add(str(path))
