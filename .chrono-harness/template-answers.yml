@@ -1,4 +1,4 @@
-_commit: v0.1.70-14-g52743b8
+_commit: v0.1.70-18-g6ce2d17
 _src_path: gh:chrono-harness/chrono-harness-copier
 check_landed_dependencies: false
 dependabot_auto_merge: true
@@ -114,5 +114,5 @@ strict_host_adapters:
     - chrono-judge-workflow
     verus_macro_crate: chrono_diagnostics
 tool_install_channels: pinned
-tool_versions:
-    chrono-ci: v0.1.13-alpha.2
+tool_versions: {}
+
