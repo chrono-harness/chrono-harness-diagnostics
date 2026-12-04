@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - name: Install fixed release verifier
         id: host-release
-        uses: chrono-harness/chrono-harness-host-release@8cea129e9105f363eb08642ec98e13e6561afe22
+        uses: chrono-harness/chrono-harness-host-release@60cf65e4486e02c95835dfc3183f6e6ff406e07f
       - name: Verify release branch
         id: tag
         shell: bash
