@@ -19,7 +19,7 @@ workflows:
     '.github/workflows/issue-roadmap.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
-        - 'chrono-harness/chrono-harness-host-release@8cea129e9105f363eb08642ec98e13e6561afe22'
+        - 'chrono-harness/chrono-harness-host-release@60cf65e4486e02c95835dfc3183f6e6ff406e07f'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -51,9 +51,9 @@ dependencies:
         commit: 'sha1-e9b3c998553a2095503a1a9d560fc40eeba578f2'
         owner_id: 359866493
         repo_id: 1467654234
-    'chrono-harness/chrono-harness-host-release@8cea129e9105f363eb08642ec98e13e6561afe22':
+    'chrono-harness/chrono-harness-host-release@60cf65e4486e02c95835dfc3183f6e6ff406e07f':
         ref: 'component-actions/stable'
-        commit: 'sha1-8cea129e9105f363eb08642ec98e13e6561afe22'
+        commit: 'sha1-60cf65e4486e02c95835dfc3183f6e6ff406e07f'
         owner_id: 359866493
         repo_id: 1467658410
     'chrono-harness/chrono-harness-judge-ci@0e601dc5d8ed1ff31f28996eaf3fcfea2c1c46d7':
