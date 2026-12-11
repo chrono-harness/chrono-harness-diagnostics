@@ -286,7 +286,7 @@ mod native {
             .collect()
     }
 
-    fn commit_oid(sha: &str) -> bool {
+    fn valid_release_revision(sha: &str) -> bool {
         sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             && !sha.bytes().all(|b| b == b'0')
     }
@@ -301,7 +301,7 @@ mod native {
                 continue;
             };
             let sha = reference.strip_suffix('\n')?;
-            if !commit_oid(sha) || used.is_some_and(|other| other != sha)
+            if !valid_release_revision(sha) || used.is_some_and(|other| other != sha)
             {
                 return None;
             }
@@ -348,11 +348,11 @@ mod native {
                 || !reference
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
-                || (if commit_oid(reference) { reference != sha } else { entry["ref"].as_str() != Some(reference) })
+                || (if valid_release_revision(reference) { reference != sha } else { entry["ref"].as_str() != Some(reference) })
                 || entry
                     .get("hostname")
                     .is_some_and(|v| v.as_str() != Some("github.com"))
-                || !commit_oid(sha)
+                || !valid_release_revision(sha)
                 || !roadmap_action(
                     checkout,
                     entry["owner_id"].as_u64()?,
