@@ -1,0 +1,44 @@
+name: Install fixed CI components
+description: Install the registered CI and host bootstrap binaries.
+runs:
+  using: composite
+  steps:
+    - id: host-bootstrap
+      uses: chrono-harness/chrono-harness-host-bootstrap@9875e3dbd1dadb63da0e6af7b323a93d59046e07
+    - id: runner
+      uses: chrono-harness/chrono-harness-runner@9d28eb0c4226dcffb1519eb22464589bd72af912
+    - id: worktree
+      uses: chrono-harness/chrono-harness-worktree@8831ce154eaecb389bef37c39408a2ad5954a948
+    - id: diagnostics
+      uses: chrono-harness/chrono-harness-diagnostics@d4e99ea00dc68209104bf9bebbcd4d59a396554a
+    - id: judge-ci
+      uses: chrono-harness/chrono-harness-judge-ci@e49edb2f8e758919bbc847bbdb8ba8b1ea24b91b
+    - id: judge-routes
+      uses: chrono-harness/chrono-harness-judge-routes@354056a4ab5aba498f03aace6ec82e795ce5afcb
+    - id: judge-registration
+      uses: chrono-harness/chrono-harness-judge-registration@c845dfab81af6fd9ffa357412c2f95131d1f2b8c
+    - id: judge-projects
+      uses: chrono-harness/chrono-harness-judge-projects@414291a1df23b2fd8cf1d9468eb6e127d8367325
+    - id: judge-filemap
+      uses: chrono-harness/chrono-harness-judge-filemap@849c7c73cf4d6a8355393ac54319c1c972c28a08
+    - shell: bash
+      env:
+        BOOTSTRAP_EXECUTABLE: ${{ steps.host-bootstrap.outputs.executable }}
+        CHRONO_CI_HARNESS_EXECUTABLE: ${{ steps.runner.outputs.executable }}
+        CHRONO_CI_WORKTREE_EXECUTABLE: ${{ steps.worktree.outputs.executable }}
+        CHRONO_CI_DIAGNOSTICS_EXECUTABLE: ${{ steps.diagnostics.outputs.executable }}
+        CHRONO_CI_JUDGE_CI_EXECUTABLE: ${{ steps.judge-ci.outputs.executable }}
+        CHRONO_CI_JUDGE_ROUTES_EXECUTABLE: ${{ steps.judge-routes.outputs.executable }}
+        CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE: ${{ steps.judge-registration.outputs.executable }}
+        CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE: ${{ steps.judge-projects.outputs.executable }}
+        CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE: ${{ steps.judge-filemap.outputs.executable }}
+      run: |
+        printf 'CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE=%s\n' "$BOOTSTRAP_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_HARNESS_EXECUTABLE=%s\n' "$CHRONO_CI_HARNESS_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_WORKTREE_EXECUTABLE=%s\n' "$CHRONO_CI_WORKTREE_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_DIAGNOSTICS_EXECUTABLE=%s\n' "$CHRONO_CI_DIAGNOSTICS_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_JUDGE_CI_EXECUTABLE=%s\n' "$CHRONO_CI_JUDGE_CI_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_JUDGE_ROUTES_EXECUTABLE=%s\n' "$CHRONO_CI_JUDGE_ROUTES_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE=%s\n' "$CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE=%s\n' "$CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE" >> "$GITHUB_ENV"
+        printf 'CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE=%s\n' "$CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE" >> "$GITHUB_ENV"

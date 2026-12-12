@@ -7,6 +7,30 @@ use chrono_diagnostics::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
+mod roadmap_lock {
+    use super::*;
+
+    verus! {
+    #[derive(Clone, Copy)]
+    pub enum RoadmapAction { Checkout, GithubScript, HostRelease }
+
+    pub fn roadmap_action(action: RoadmapAction, owner_id: u64, repo_id: u64) -> (accepted: bool)
+        ensures accepted == match action {
+            RoadmapAction::Checkout => owner_id == 44036562 && repo_id == 197814629,
+            RoadmapAction::GithubScript => owner_id == 44036562 && repo_id == 205262760,
+            RoadmapAction::HostRelease => owner_id == 359866493 && repo_id == 1467658410,
+        },
+    {
+        match action {
+            RoadmapAction::Checkout => owner_id == 44036562 && repo_id == 197814629,
+            RoadmapAction::GithubScript => owner_id == 44036562 && repo_id == 205262760,
+            RoadmapAction::HostRelease => owner_id == 359866493 && repo_id == 1467658410,
+        }
+    }
+    }
+}
+use roadmap_lock::{RoadmapAction, roadmap_action};
+
 verus! {
 pub enum Manager { Existing, Platform, Unavailable }
 pub fn manager(available: bool, hosted: bool) -> (action: Manager)
@@ -17,17 +41,15 @@ pub fn manager(available: bool, hosted: bool) -> (action: Manager)
     if available { Manager::Existing } else if hosted { Manager::Platform } else { Manager::Unavailable }
 }
 
-/// These are the consecutive commands rendered into source.steps[1].run.
+/// These are the consecutive commands rendered into source.steps[2].run.
 /// The shell is required to start with errexit; a failed command ends the job.
 #[derive(Clone, Copy)]
-pub enum Stage { Prepare, Download, VerifyAndChmod, CheckTag }
+pub enum Stage { Prepare, CheckTag }
 pub fn source_steps() -> (steps: Vec<Stage>)
-    ensures steps@ == seq![Stage::Prepare, Stage::Download, Stage::VerifyAndChmod, Stage::CheckTag],
+    ensures steps@ == seq![Stage::Prepare, Stage::CheckTag],
 {
     let mut steps = Vec::new();
     steps.push(Stage::Prepare);
-    steps.push(Stage::Download);
-    steps.push(Stage::VerifyAndChmod);
     steps.push(Stage::CheckTag);
     steps
 }
@@ -106,10 +128,15 @@ pub fn selected_mise_manifest() -> (s: &'static str) {
 
 pub fn tool_installer() -> (s: &'static str) { include_str!("../install-tools.sh") }
 
+pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
+    ensures accepted == (digest@ == "d20309083de95a1459bef0ed8b56a53d092ddb85669fc006337cde2d167530af"@),
+{
+    *digest == "d20309083de95a1459bef0ed8b56a53d092ddb85669fc006337cde2d167530af".to_string()
+}
+
 pub fn installer() -> (s: &'static str) { include_str!("install.sh") }
 pub fn workflow() -> (s: &'static str) { include_str!("../../.github/workflows/release.yml") }
 
-/// Both deployed files are inputs to this proof compilation and its native test.
 pub fn deployed_roadmap() -> (&'static str, &'static str) {
     (include_str!("../../.github/roadmap.cjs"), include_str!("../../.github/workflows/issue-roadmap.yml"))
 }
@@ -118,17 +145,11 @@ pub fn deployed_roadmap_lock() -> &'static str {
     include_str!("../../.github/workflows/actions.lock")
 }
 
-pub fn roadmap_repository(checkout: bool, owner_id: u64, repo_id: u64) -> (accepted: bool)
-    ensures accepted == (owner_id == 44036562 && ((checkout && repo_id == 197814629)
-        || (!checkout && repo_id == 205262760))),
-{
-    owner_id == 44036562 && repo_id == (if checkout { 197814629 } else { 205262760 })
-}
 /// The native caller hashes the actual UTF-8 bytes embedded above.
 pub fn roadmap_matches(script: &String, workflow: &String) -> (accepted: bool)
-    ensures accepted == (script@ == "86e97ab0ed63be36d37d32e7d164da4e226c6f616685ad4ce1dd75f814095f8a"@ && workflow@ == "932913ff94dbf49b5b18be01c09db66cb4cfa0c947c534f19978de5a6eb08a20"@),
+    ensures accepted == (script@ == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b"@ && workflow@ == "e7f323fad88a107482a042b70cc26ac3f18a1472cd0f086b0b8277b5067f412e"@),
 {
-    *script == "86e97ab0ed63be36d37d32e7d164da4e226c6f616685ad4ce1dd75f814095f8a".to_string() && *workflow == "932913ff94dbf49b5b18be01c09db66cb4cfa0c947c534f19978de5a6eb08a20".to_string()
+    *script == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b".to_string() && *workflow == "e7f323fad88a107482a042b70cc26ac3f18a1472cd0f086b0b8277b5067f412e".to_string()
 }
 }
 
@@ -136,6 +157,19 @@ pub fn roadmap_matches(script: &String, workflow: &String) -> (accepted: bool)
 mod native {
     use super::*;
     use serde_yaml::Value;
+
+    #[test]
+    fn deployed_tool_installer_matches_the_selected_template() {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(tool_installer().as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        assert!(
+            installer_digest_matches(&digest),
+            "install-tools.sh differs from the selected template"
+        );
+    }
 
     fn when_selected(condition: &str, installed: &str, pinned: &str) -> String {
         format!("{{% if {condition} %}}{installed}{{% else %}}{pinned}{{% endif %}}")
@@ -260,20 +294,76 @@ mod native {
             .collect()
     }
 
+    fn commit_oid(sha: &str) -> bool {
+        sha.len() == 40
+            && sha
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && !sha.bytes().all(|b| b == b'0')
+    }
+
+    fn pinned_release_verifier(workflow: &str) -> Option<String> {
+        let prefix = "        uses: chrono-harness/chrono-harness-host-release@";
+        let mut used = None;
+        let mut projected = String::with_capacity(workflow.len());
+        for line in workflow.split_inclusive('\n') {
+            let Some(reference) = line.strip_prefix(prefix) else {
+                projected.push_str(line);
+                continue;
+            };
+            let sha = reference.strip_suffix('\n')?;
+            if !commit_oid(sha) || used.is_some_and(|other| other != sha) {
+                return None;
+            }
+            used = Some(sha);
+            projected.push_str(prefix);
+            projected.push_str("PINNED\n");
+        }
+        used.map(|_| projected)
+    }
+
+    #[test]
+    fn release_verifier_requires_one_pinned_revision() {
+        let (_, workflow) = deployed_roadmap();
+        let prefix = "        uses: chrono-harness/chrono-harness-host-release@";
+        let original = workflow
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix))
+            .unwrap();
+        let alternative = if original.starts_with('a') {
+            "b".repeat(40)
+        } else {
+            "a".repeat(40)
+        };
+        let fixed = workflow.replace(original, &"c".repeat(40));
+        let all = workflow.replace(original, &alternative);
+        assert_eq!(
+            pinned_release_verifier(&fixed),
+            pinned_release_verifier(&all)
+        );
+        let one = fixed.replacen(&"c".repeat(40), &alternative, 1);
+        assert!(pinned_release_verifier(&one).is_none());
+        assert!(pinned_release_verifier(&workflow.replace(original, "stable")).is_none());
+    }
+
     fn locked_roadmap_reference<'a>(
-        lock: &Value,
+        lock: &'a Value,
         workflow: &'a [Value],
-        repo: &str,
-        checkout: bool,
-    ) -> Option<&'a str> {
+        action: RoadmapAction,
+    ) -> Option<(&'a str, &'a str)> {
+        let repository = match action {
+            RoadmapAction::Checkout => "actions/checkout",
+            RoadmapAction::GithubScript => "actions/github-script",
+            RoadmapAction::HostRelease => "chrono-harness/chrono-harness-host-release",
+        };
         let mut matched = None;
         for item in workflow {
             let name = item.as_str()?;
             let (source, reference) = name.split_once('@')?;
-            if !source.eq_ignore_ascii_case(repo) {
+            if !source.eq_ignore_ascii_case(repository) {
                 continue;
             }
-            if source != repo || matched.is_some() {
+            if source != repository || matched.is_some() {
                 return None;
             }
             let entry = lock["dependencies"].get(name)?;
@@ -282,24 +372,24 @@ mod native {
                 || !reference
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
-                || entry["ref"].as_str() != Some(reference)
+                || (if commit_oid(reference) {
+                    reference != sha
+                } else {
+                    entry["ref"].as_str() != Some(reference)
+                })
                 || entry
                     .get("hostname")
                     .is_some_and(|v| v.as_str() != Some("github.com"))
-                || sha.len() != 40
-                || !sha
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                || sha.bytes().all(|b| b == b'0')
-                || !roadmap_repository(
-                    checkout,
+                || !commit_oid(sha)
+                || !roadmap_action(
+                    action,
                     entry["owner_id"].as_u64()?,
                     entry["repo_id"].as_u64()?,
                 )
             {
                 return None;
             }
-            matched = Some(name);
+            matched = Some((name, sha));
         }
         matched
     }
@@ -310,31 +400,40 @@ mod native {
             return None;
         }
         let mapping = lock["workflows"][".github/workflows/issue-roadmap.yml"].as_sequence()?;
-        let checkout = locked_roadmap_reference(&lock, mapping, "actions/checkout", true)?;
-        let script = locked_roadmap_reference(&lock, mapping, "actions/github-script", false)?;
+        let (checkout, _) = locked_roadmap_reference(&lock, mapping, RoadmapAction::Checkout)?;
+        let (github_script, _) =
+            locked_roadmap_reference(&lock, mapping, RoadmapAction::GithubScript)?;
+        let (release, sha) = locked_roadmap_reference(&lock, mapping, RoadmapAction::HostRelease)?;
         let mut projected = String::with_capacity(workflow.len());
         for line in workflow.split_inclusive('\n') {
             if let Some(value) = line.strip_prefix("      - uses: ") {
                 let repository = match value.strip_suffix('\n')? {
                     v if v == checkout => "actions/checkout",
-                    v if v == script => "actions/github-script",
+                    v if v == github_script => "actions/github-script",
                     _ => return None,
                 };
                 projected.push_str("      - uses: ");
                 projected.push_str(repository);
                 projected.push_str("@LOCKED\n");
+            } else if let Some(value) = line.strip_prefix("        uses: ") {
+                if value.strip_suffix('\n')? != release {
+                    return None;
+                }
+                projected.push_str("        uses: chrono-harness/chrono-harness-host-release@");
+                projected.push_str(sha);
+                projected.push('\n');
             } else {
                 projected.push_str(line);
             }
         }
-        Some(projected)
+        pinned_release_verifier(&projected)
     }
 
     #[test]
     fn locked_roadmap_rejects_changes_to_its_deployment_contract() {
         let (script, workflow) = deployed_roadmap();
-        let lock = deployed_roadmap_lock();
         let script_hash = roadmap_digest(script);
+        let lock = deployed_roadmap_lock();
         let accepted = |candidate: &str, lock: &str| {
             roadmap_structure(candidate, lock)
                 .is_some_and(|structure| roadmap_matches(&script_hash, &roadmap_digest(&structure)))
@@ -343,7 +442,7 @@ mod native {
             ("actions/checkout@", "other/checkout@"),
             ("contents: read", "contents: write"),
             ("    steps:\n", "    steps:\n      - run: echo extra\n"),
-            (".releaseIssue(", ".different("),
+            ("releaseIssue(github, context)", "other(github, context)"),
         ] {
             let edit = workflow.replacen(expected, changed, 1);
             assert_ne!(edit, workflow);
@@ -353,6 +452,7 @@ mod native {
             ".github/workflows/issue-roadmap.yml",
             "197814629",
             "205262760",
+            "1467658410",
         ] {
             let edit = lock.replace(expected, "absent");
             assert_ne!(edit, lock);
@@ -372,8 +472,8 @@ mod native {
             roadmap_matches(&script_hash, &workflow_hash),
             "roadmap.cjs or issue-roadmap.yml differs from the selected template"
         );
-        assert!(!roadmap_matches(&workflow_hash, &workflow_hash));
-        assert!(!roadmap_matches(&script_hash, &script_hash));
+        assert!(!roadmap_matches(&String::new(), &workflow_hash));
+        assert!(!roadmap_matches(&script_hash, &String::new()));
     }
 
     fn text<'a>(node: tree_sitter::Node<'_>, source: &'a str) -> &'a str {
@@ -423,6 +523,7 @@ mod native {
                 context = child(0);
                 if context.starts_with("manager-")
                     || context.starts_with("platform-")
+                    || context.starts_with("chrono-")
                     || context == "*"
                 {
                     let mut cursor = node.walk();
@@ -621,12 +722,57 @@ mod native {
             ("platform-Linux/x86_64".into(),"choice=linux-x64 digest=9c12c24f5eac6b6357e5265e2629166cc3005459037f5d747680a99e375ff2ab".into()),
             ("*".into(),"choice=unsupported".into()),
         ]);
+        let fixed_components = [
+            ("chrono-harness", "CHRONO_CI_HARNESS_EXECUTABLE"),
+            ("chrono-worktree", "CHRONO_CI_WORKTREE_EXECUTABLE"),
+            ("chrono-diagnostics", "CHRONO_CI_DIAGNOSTICS_EXECUTABLE"),
+            ("chrono-judge-ci", "CHRONO_CI_JUDGE_CI_EXECUTABLE"),
+            ("chrono-judge-routes", "CHRONO_CI_JUDGE_ROUTES_EXECUTABLE"),
+            (
+                "chrono-judge-registration",
+                "CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE",
+            ),
+            (
+                "chrono-judge-projects",
+                "CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE",
+            ),
+            ("chrono-judge-filemap", "CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE"),
+            (
+                "chrono-host-bootstrap",
+                "CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
+            ),
+        ];
+        let fixed_assignments: Vec<_> = fixed_components
+            .iter()
+            .map(|(tool, variable)| {
+                format!(
+                    "executable=${{{variable}:?missing fixed {tool} from the installation Action}}"
+                )
+            })
+            .collect();
+        expected.extend(
+            fixed_components
+                .iter()
+                .zip(&fixed_assignments)
+                .map(|((tool, _), executable)| ((*tool).to_owned(), executable.clone())),
+        );
+        expected.push(("*".into(), String::new()));
         let required: &[(&str, &str)] = &[
             ("main", "set -eu"),
             ("main", "command -v mise"),
             (
                 "main",
                 r#"ci_install_choice "manager-$manager_available$hosted""#,
+            ),
+            (
+                "main",
+                r#"mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX""#,
+            ),
+            ("main", r#"trap 'rm -rf -- "$stage"' EXIT"#),
+            (
+                "main",
+                r#"sed "s|url = \"\(https://github\.com/[^?\" ]*\)\(\?[^\"]*\)\{0,1\}\"|url = \"\1?request=$request\"|" \
+        .config/mise/conf.d/chrono-harness.toml"#,
             ),
             (
                 "platform",
@@ -636,11 +782,6 @@ mod native {
             ("platform", "uname -m"),
             ("unsupported", "echo 'Unsupported runner platform'"),
             ("unsupported", "exit 1"),
-            (
-                "platform",
-                r#"mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX""#,
-            ),
-            ("platform", r#"trap 'rm -rf -- "$stage"' EXIT"#),
             (
                 "platform",
                 r#"curl --fail --silent --show-error --location "https://github.com/jdx/mise/releases/download/v2026.11.12/mise-v2026.11.12-$asset" --output "$manager""#,
@@ -656,12 +797,18 @@ mod native {
             ("unavailable", "exit 1"),
             (
                 "main",
-                "set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-host-bootstrap verus",
+                "set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-host-bootstrap verus chrono-inputs chrono-judge-cost chrono-judge-mixed chrono-judge-workflow",
             ),
             ("main", "mkdir -p .chrono-harness/bin"),
-            ("main", r#""$manager" which "$tool""#),
-            ("main", r#""$manager" install "http:$tool""#),
-            ("main", r#""$manager" which "$tool""#),
+            (
+                r#""$RUNNER_TEMP"/chrono-component.*/"$tool""#,
+                r#"test -x "$executable""#,
+            ),
+            ("*", r#"echo "Invalid verified executable path for $tool""#),
+            ("*", "exit 1"),
+            ("main", r#""$manager" -C "$mise_dir" which "$tool""#),
+            ("main", r#""$manager" -C "$mise_dir" install "http:$tool""#),
+            ("main", r#""$manager" -C "$mise_dir" which "$tool""#),
             (
                 "main",
                 r#"ln -sfn "$executable" ".chrono-harness/bin/$tool""#,
@@ -674,8 +821,10 @@ mod native {
             .map(|(arm, cmd)| (arm.as_str(), cmd.as_str()))
             .collect();
         let hosted_guard = r#"[ "${GITHUB_ACTIONS:-}" = true ]"#;
+        let on_github = r#"[ "$hosted" = 1 ]"#;
+        let fixed_executable = r#"[ -n "$executable" ]"#;
         let path_guard = r#"[ -n "${GITHUB_PATH:-}" ]"#;
-        let lookup = r#"executable=$("$manager" which "$tool" 2>/dev/null)"#;
+        let lookup = r#"executable=$("$manager" -C "$mise_dir" which "$tool" 2>/dev/null)"#;
         let checksum = r#"(cd "$stage" && echo "$digest  mise" | shasum -a 256 -c -)"#;
         let branches: Vec<_> = e
             .branches
@@ -687,51 +836,68 @@ mod native {
             "variable_assignment",
             "test_command variable_assignment else_clause",
             "variable_assignment",
-            "test_command declaration_command",
+            "test_command variable_assignment command variable_assignment variable_assignment redirected_statement declaration_command",
             "variable_name do_group",
-            "if_statement command if_statement",
-            "negated_command command variable_assignment",
+            "variable_assignment if_statement if_statement command if_statement",
+            "test_command case_statement",
+            "test_command case_statement elif_clause",
             "test_command redirected_statement",
         ];
+        let mut expected_assignments = vec![
+            "manager_available=1",
+            "manager_available=0",
+            "hosted=1",
+            "hosted=0",
+            "mise_dir=$PWD",
+            r#"stage=$(mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX")"#,
+            "mise_dir=$stage",
+            r#"request=${stage##*/}"#,
+            r#"MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
+            "manager=mise",
+            "asset=$choice",
+            "manager=$stage/mise",
+            "executable=",
+        ];
+        expected_assignments.extend(fixed_assignments.iter().map(String::as_str));
+        expected_assignments.extend([
+            lookup,
+            r#"executable=$("$manager" -C "$mise_dir" which "$tool")"#,
+        ]);
         src.starts_with("#!/bin/sh\n")
             && e.scopes == scopes
             && e.decisions == expected
             && calls == required
-            && e.guards == [hosted_guard, hosted_guard, path_guard]
+            && e.guards
+                == [
+                    hosted_guard,
+                    on_github,
+                    on_github,
+                    fixed_executable,
+                    path_guard,
+                ]
             && branches
                 == [
                     ("function_definition", "ci_install_choice"),
                     ("case_statement", "$1"),
                     ("if_statement", "command -v mise >/dev/null 2>&1"),
                     ("if_statement", hosted_guard),
+                    ("if_statement", on_github),
                     ("case_statement", "$choice"),
                     ("case_statement", "$choice"),
-                    ("if_statement", hosted_guard),
                     ("for_statement", "tool"),
-                    (
-                        "if_statement",
-                        r#"! executable=$("$manager" which "$tool" 2>/dev/null)"#,
-                    ),
+                    ("if_statement", on_github),
+                    ("case_statement", "$tool"),
+                    ("if_statement", fixed_executable),
+                    ("case_statement", "$executable"),
                     ("if_statement", path_guard),
                 ]
-            && e.assignments
-                == [
-                    "manager_available=1",
-                    "manager_available=0",
-                    "hosted=1",
-                    "hosted=0",
-                    "manager=mise",
-                    "asset=$choice",
-                    r#"stage=$(mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX")"#,
-                    "manager=$stage/mise",
-                    r#"MISE_TRUSTED_CONFIG_PATHS="$PWD""#,
-                    lookup,
-                    r#"executable=$("$manager" which "$tool")"#,
-                ]
+            && e.assignments == expected_assignments
             && e.redirects
                 == [
                     ">/dev/null",
                     "2>&1",
+                    r#"> "$stage/mise.toml""#,
+                    ">&2",
                     ">&2",
                     ">&2",
                     "2>/dev/null",
@@ -739,11 +905,12 @@ mod native {
                 ]
             && e.logic
                 == [
+                    r#"export MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
                     checksum,
                     r#"cd "$stage" && echo "$digest  mise" | shasum -a 256 -c -"#,
                     r#"echo "$digest  mise" | shasum -a 256 -c -"#,
-                    r#"export MISE_TRUSTED_CONFIG_PATHS="$PWD""#,
-                    r#"! executable=$("$manager" which "$tool" 2>/dev/null)"#,
+                    "elif_clause",
+                    r#"! executable=$("$manager" -C "$mise_dir" which "$tool" 2>/dev/null)"#,
                 ]
     }
 
@@ -765,6 +932,17 @@ mod native {
             ("for tool;", "for tool in one;"),
             ("hosted=1; else hosted=0", "hosted=0; else hosted=1"),
             ("manager=$stage/mise", "manager=mise"),
+            ("?request=$request", "?request=cached"),
+            (
+                "chrono-judge-ci) executable=",
+                "chrono-host-bootstrap) executable=",
+            ),
+            (
+                "CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
+                "CHRONO_CI_EXECUTABLE",
+            ),
+            (r#""$RUNNER_TEMP"/chrono-component.*/"$tool""#, "*"),
+            (r#"test -x "$executable""#, "true"),
             (r#">> "$GITHUB_PATH""#, r#"> "$GITHUB_PATH""#),
         ] {
             assert!(src.contains(before));
@@ -793,15 +971,17 @@ mod native {
             || doc["name"].as_str().is_none()
             || doc["permissions"].as_mapping().map(|v| v.len()) != Some(1)
             || doc["permissions"]["contents"].as_str() != Some("read")
-            || doc["on"].as_mapping().map(|v| v.len()) != Some(1)
+            || doc["on"].as_mapping().map(|v| v.len()) != Some(2)
             || doc["on"]["push"].as_mapping().map(|v| v.len()) != Some(1)
             || doc["on"]["push"]["tags"].as_sequence().map(|v| v.len()) != Some(1)
             || doc["on"]["push"]["tags"][0].as_str() != Some("v*")
+            || doc["on"]["workflow_dispatch"].as_mapping().map(|v| v.len()) != Some(1)
+            || !install_action_gate(doc)
         {
             return false;
         }
         let jobs = &doc["jobs"];
-        if jobs.as_mapping().map(|v| v.len()) != Some(3) {
+        if jobs.as_mapping().map(|v| v.len()) != Some(4) {
             return false;
         }
         let source = &jobs["source"];
@@ -810,7 +990,8 @@ mod native {
         let Some(source_map) = source.as_mapping() else {
             return false;
         };
-        if source_map.len() != 3
+        if source_map.len() != 4
+            || source["if"].as_str() != Some("github.event_name != 'workflow_dispatch'")
             || source["runs-on"].as_str() != Some("ubuntu-24.04")
             || source["outputs"]["prerelease"].as_str()
                 != Some("${{ steps.tag.outputs.prerelease }}")
@@ -820,18 +1001,30 @@ mod native {
         let Some(steps) = source["steps"].as_sequence() else {
             return false;
         };
-        if steps.len() != 2 {
+        if steps.len() != 3 {
             return false;
         }
         let checkout = &steps[0];
-        let decision = &steps[1];
+        let installer = &steps[1];
+        let decision = &steps[2];
         if checkout.as_mapping().map(|x| x.len()) != Some(2)
             || checkout["uses"].as_str()
                 != Some("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1")
             || checkout["with"].as_mapping().map(|x| x.len()) != Some(2)
             || checkout["with"]["fetch-depth"].as_i64() != Some(0)
             || checkout["with"]["persist-credentials"].as_bool() != Some(false)
-            || decision.as_mapping().map(|x| x.len()) != Some(4)
+            || installer.as_mapping().map(|x| x.len()) != Some(3)
+            || installer["name"].as_str().is_none()
+            || installer["id"].as_str() != Some("host-release")
+            || !installer["uses"].as_str().is_some_and(|reference| {
+                reference
+                    .strip_prefix("chrono-harness/chrono-harness-host-release@")
+                    .is_some_and(commit_oid)
+            })
+            || decision.as_mapping().map(|x| x.len()) != Some(5)
+            || decision["env"].as_mapping().map(|x| x.len()) != Some(1)
+            || decision["env"]["HOST_RELEASE"].as_str()
+                != Some("${{ steps.host-release.outputs.executable }}")
             || decision["id"].as_str() != Some("tag")
             || decision["name"].as_str().is_none()
             || decision["shell"].as_str() != Some("bash")
@@ -875,6 +1068,47 @@ mod native {
             })
     }
 
+    const INSTALL_PUBLISHER: &str = concat!(
+        "chrono-harness/chrono-harness-copier/.github/workflows/",
+        "publish-component-action.yml@30c417cccb67b27ec878ef4665f0b79550aea341",
+    );
+
+    fn install_action_gate(doc: &Value) -> bool {
+        let inputs = &doc["on"]["workflow_dispatch"]["inputs"];
+        let tag = &inputs["tag"];
+        let job = &doc["jobs"]["publish-install-action"];
+        let expected_condition = concat!(
+            "always() && ((github.event_name == 'push' && needs.publish.result == 'success' ",
+            "&& needs.source.outputs.prerelease == 'false') || ",
+            "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))",
+        );
+        inputs.as_mapping().map(|v| v.len()) == Some(1)
+            && tag.as_mapping().map(|v| v.len()) == Some(3)
+            && tag["type"].as_str() == Some("string")
+            && tag["description"].as_str().is_some()
+            && tag["required"].as_bool() == Some(true)
+            && job.as_mapping().map(|v| v.len()) == Some(5)
+            && job["needs"].as_sequence().is_some_and(|jobs| {
+                jobs.iter()
+                    .map(Value::as_str)
+                    .eq([Some("source"), Some("publish")])
+            })
+            && job["permissions"].as_mapping().map(|v| v.len()) == Some(1)
+            && job["permissions"]["contents"].as_str() == Some("write")
+            && job["uses"].as_str() == Some(INSTALL_PUBLISHER)
+            && job["with"].as_mapping().map(|v| v.len()) == Some(2)
+            && job["with"]["binary"].as_str() == Some("chrono-diagnostics")
+            && job["with"]["tag"].as_str()
+                == Some(
+                    "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}",
+                )
+            && job["if"].as_str().is_some_and(|condition| {
+                condition
+                    .split_ascii_whitespace()
+                    .eq(expected_condition.split_ascii_whitespace())
+            })
+    }
+
     // Read each top-level command from the real source step. Formatting and
     // comments between statements do not affect which dependent job can run.
     fn source_command_plan(shell: &str) -> bool {
@@ -902,47 +1136,13 @@ mod native {
         };
         for stage in source_steps() {
             let valid = match stage {
-                Stage::Prepare => {
-                    take("command", &["set", "-euo", "pipefail"])
-                        && take(
-                            "variable_assignment",
-                            &[
-                                "directory",
-                                r#"$(mktemp -d "$RUNNER_TEMP/tag-check.XXXXXXXX")"#,
-                            ],
-                        )
-                        && take("command", &["trap", r#"'rm -rf -- "$directory"'"#, "EXIT"])
-                }
-                Stage::Download => take(
-                    "command",
-                    &[
-                        "curl",
-                        "--fail",
-                        "--silent",
-                        "--show-error",
-                        "--location",
-                        "'https://github.com/chrono-harness/chrono-harness-host-release/releases/download/v0.1.3/chrono-host-release-linux-x86_64'",
-                        "--output",
-                        r#""$directory/chrono-host-release""#,
-                    ],
-                ),
-                Stage::VerifyAndChmod => {
-                    take(
-                        "subshell",
-                        &[
-                            r#"cd "$directory" && echo '96dd49fd2c6ad7bac8938ac351459e9b8751f7c917a7239e15994b26771a9a4e  chrono-host-release' | sha256sum --check --status"#,
-                        ],
-                    ) && take(
-                        "command",
-                        &["chmod", "700", r#""$directory/chrono-host-release""#],
-                    )
-                }
+                Stage::Prepare => take("command", &["set", "-euo", "pipefail"]),
                 Stage::CheckTag => {
                     take(
                         "variable_assignment",
                         &[
                             "prerelease",
-                            r#"$("$directory/chrono-host-release" check-pushed-tag "$GITHUB_REF_NAME" --prerelease)"#,
+                            r#"$("$HOST_RELEASE" check-pushed-tag "$GITHUB_REF_NAME" --prerelease)"#,
                         ],
                     ) && take(
                         "redirected_statement",
@@ -966,7 +1166,14 @@ mod native {
         let doc: Value = serde_yaml::from_str(source).unwrap();
         assert!(tag_gate(&doc));
         for (original, replacement) in [
-            ("--check --status", "--status"),
+            (
+                "chrono-harness/chrono-harness-host-release@",
+                "another-owner/chrono-harness-host-release@",
+            ),
+            (
+                "steps.host-release.outputs.executable",
+                "steps.tag.outputs.executable",
+            ),
             (
                 "check-pushed-tag \"$GITHUB_REF_NAME\"",
                 "check-pushed-tag main",
@@ -985,7 +1192,31 @@ mod native {
             (r#"--prerelease="$PRERELEASE""#, "--prerelease=false"),
             ("  source:\n", "  source:\n    continue-on-error: true\n"),
             ("tags: ['v*']", "tags: ['*']"),
-            ("echo '96dd49fd", "echo '06dd49fd"),
+            (
+                INSTALL_PUBLISHER,
+                "chrono-harness/chrono-harness-copier/.github/workflows/publish-component-action.yml@stable",
+            ),
+            ("needs: [source, publish]", "needs: [source]"),
+            (
+                "needs.publish.result == 'success'",
+                "needs.publish.result != 'success'",
+            ),
+            (
+                "needs.source.outputs.prerelease == 'false'",
+                "needs.source.outputs.prerelease == 'true'",
+            ),
+            (
+                "github.ref == 'refs/heads/dev'",
+                "github.ref != 'refs/heads/dev'",
+            ),
+            (
+                "github.event_name != 'workflow_dispatch'",
+                "github.event_name == 'workflow_dispatch'",
+            ),
+            (
+                "inputs.tag || github.ref_name",
+                "github.ref_name || inputs.tag",
+            ),
         ] {
             assert!(source.contains(original));
             let drift: Value =

@@ -253,6 +253,7 @@ pub(crate) fn session_exit<P, L, F>(
 }
 
 
+#[verifier::prophetic]
 pub open spec fn sequence_result<S, E, W, F>(
     initial: S, write: W, flush: F, out: (S, Result<(), E>),
 ) -> bool
@@ -288,6 +289,7 @@ pub fn write_and_flush<S, E, W, F>(state: S, write: W, flush: F)
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn optional_result<S, E, F>(
     initial: Option<S>, operation: F, out: (Option<S>, Result<(), E>),
 ) -> bool
@@ -320,6 +322,7 @@ pub fn run_optional<S, E, F>(state: Option<S>, operation: F)
     }
 }
 
+#[verifier::prophetic]
 pub open spec fn combined_result<E, C>(
     file: Result<(), E>, mirror: Result<(), E>, length: usize, combine: C,
     out: Result<usize, E>,
@@ -350,6 +353,7 @@ pub fn combine_results<E, C>(
     }
 }
 
+#[verifier::prophetic]
 pub open spec fn mirrored_write_result<A, B, E, W, M, C>(
     file: A, mirror: Option<B>, length: usize, write_file: W, write_mirror: M,
     combine: C, out: (A, Option<B>, Result<usize, E>),
@@ -388,6 +392,7 @@ pub fn write_mirrors<A, B, E, W, M, C>(
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn mirrored_flush_result<A, B, E, F, M>(
     file: A, mirror: Option<B>, flush_file: F, flush_mirror: M,
     out: (A, Option<B>, Result<(), E>),

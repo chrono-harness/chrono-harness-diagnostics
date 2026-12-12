@@ -1,5 +1,5 @@
 {
-  "schema": "chrono-github-units/v1",
+  "schema": "chrono-github-units/v2",
   "collection": {
     "schema": "chrono-github-ci/v4",
     "workflow_path": ".github/workflows/check.yml",
@@ -21,10 +21,11 @@
     ],
     "runner": ".chrono-harness/bin/chrono-harness",
     "generator": ".chrono-harness/bin/chrono-ci",
-    "check_config": ".chrono-harness/ci/check.json",
+    "check_config": ".chrono-harness/config.json",
     "context_path": ".chrono-harness/state/collection/event.json",
     "artifact_directory": ".chrono-harness/state/collection/",
-    "facts_config": ".chrono-harness/config.json"
+    "facts_config": ".chrono-harness/config.json",
+    "include_hidden_files": true
   },
   "units": {
     "diagnostics": {
@@ -68,10 +69,41 @@
       "sparse_checkout": [
         ".chrono-harness/",
         ".github/workflows/check.yml",
-        ".config/mise/conf.d/"
-      ]
+        ".config/mise/conf.d/",
+        "rust-toolchain.toml"
+      ],
+      "evidence_directory": ".chrono-harness/state/detection/"
     },
-    "evidence_retention_days": 1
+    "evidence_retention_days": 1,
+    "component_actions": {
+      "aggregate": "$/.chrono-harness/ci/fixed-components",
+      "detect": "$/.chrono-harness/ci/fixed-components",
+      "unit_diagnostics": "$/.chrono-harness/ci/fixed-components"
+    }
   },
-  "actions_lock": ".github/workflows/actions.lock"
+  "actions_lock": ".github/workflows/actions.lock",
+  "standalone_profile": ".chrono-harness/ci/check.json",
+  "requirements_program": ".chrono-harness/bin/chrono-judge-ci",
+  "full_contexts": {
+    "collection": ".chrono-harness/state/collection/full-context.json",
+    "units": {
+      "diagnostics": ".chrono-harness/state/diagnostics/full-context.json"
+    },
+    "worktree_origin": {
+      "retained_inputs": ".chrono-harness/state/inputs/retained.json",
+      "source": "github-branch-publication",
+      "baseline_tool_recipe": ".config/mise/conf.d/chrono-harness.toml",
+      "baseline_unit_originals": {
+        "diagnostics": {
+          "commit": "534382687c990a85d1c4cab63b5bf6ee8a138bca",
+          "branch": "dev",
+          "run": 48914815583,
+          "attempt": 1,
+          "artifact_id": 16589348333,
+          "archive_sha256": "0431ee23326026cd18dd2c0214ec5a7c0be663914a69d7696e1ce4fcf3aff082",
+          "download_action": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
+        }
+      }
+    }
+  }
 }

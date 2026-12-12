@@ -66,6 +66,7 @@ pub fn legacy_row<D, L>(row: &[u8], decode: D, limit: L) -> (out: LegacyRead)
 
 /// Each recursive step witnesses one actual read. Only a complete record
 /// consumes bytes; the first rejection, EOF or I/O error ends the trace.
+#[verifier::prophetic]
 pub open spec fn legacy_result<S, E, F: Fn(S) -> (S, Result<LegacyRead, E>)>(
     state: S, left: u64, read: F, out: Result<bool, E>,
 ) -> bool
