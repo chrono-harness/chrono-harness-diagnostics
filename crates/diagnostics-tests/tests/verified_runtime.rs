@@ -1,8 +1,11 @@
 //! 双输出的独立结果表、完整错误载荷和实际状态变化。
 #![allow(unexpected_cfgs)]
+
 #[cfg(verus_keep_ghost)]
 #[path = "../../diagnostics/src/verified_runtime.rs"]
 mod policy;
+#[path = "../examples/release_observation.rs"]
+mod release_observation;
 #[cfg(not(verus_keep_ghost))]
 use chrono_diagnostics::{verified_runtime as policy, verus};
 #[cfg(verus_keep_ghost)]

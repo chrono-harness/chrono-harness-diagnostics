@@ -721,6 +721,10 @@
           {
             "path": ".chrono-harness/ci/host_adapters.rs",
             "operation": "verify.host-adapters"
+          },
+          {
+            "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
+            "operation": "verify.diagnostics-runtime-tests"
           }
         ]
       }
@@ -904,6 +908,27 @@
     },
     {
       "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
+      "owner": "diagnostics-tests",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:diagnostics-tests"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
+            "operation": "verify.diagnostics-runtime-tests"
+          }
+        ]
+      }
+    },
+    {
+      "path": "crates/diagnostics-tests/examples/release_observation.rs",
       "owner": "diagnostics-tests",
       "surface": "test",
       "cost": "unmeasured",
