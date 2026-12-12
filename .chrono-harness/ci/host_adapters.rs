@@ -1020,7 +1020,7 @@ mod native {
             || !installer["uses"].as_str().is_some_and(|reference| {
                 reference
                     .strip_prefix("chrono-harness/chrono-harness-host-release@")
-                    .is_some_and(valid_release_revision)
+                    .is_some_and(commit_oid)
             })
             || decision.as_mapping().map(|x| x.len()) != Some(5)
             || decision["env"].as_mapping().map(|x| x.len()) != Some(1)
