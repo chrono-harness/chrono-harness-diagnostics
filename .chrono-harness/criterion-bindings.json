@@ -1,0 +1,84 @@
+[
+  {"requirement":"diagnostics/cross-process-cause","criterion":"b9035d94ebb7e3f86ed09ea2a8bbc57895295165","kind":"source","path":"crates/diagnostics/src/error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/cross-process-cause","criterion":"b9035d94ebb7e3f86ed09ea2a8bbc57895295165","kind":"proof","path":"crates/diagnostics/src/verified_error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/cross-process-cause","criterion":"b9035d94ebb7e3f86ed09ea2a8bbc57895295165","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/cross-process-cause","criterion":"b9035d94ebb7e3f86ed09ea2a8bbc57895295165","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"},
+
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"31883662fcb5407293922f44af0ba67284a11b51","kind":"source","path":"crates/diagnostics/src/error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"31883662fcb5407293922f44af0ba67284a11b51","kind":"proof","path":"crates/diagnostics/src/verified_error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"31883662fcb5407293922f44af0ba67284a11b51","kind":"test","path":"crates/diagnostics-tests/tests/verified_error.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"31883662fcb5407293922f44af0ba67284a11b51","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"31883662fcb5407293922f44af0ba67284a11b51","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"},
+
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"55e4ab560a24250e4df72f83ffc76fbed81abf82","kind":"source","path":"crates/diagnostics/src/runtime.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"55e4ab560a24250e4df72f83ffc76fbed81abf82","kind":"proof","path":"crates/diagnostics/src/verified_runtime.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"55e4ab560a24250e4df72f83ffc76fbed81abf82","kind":"test","path":"crates/diagnostics-tests/tests/verified_runtime.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"55e4ab560a24250e4df72f83ffc76fbed81abf82","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/failure-and-sinks","criterion":"55e4ab560a24250e4df72f83ffc76fbed81abf82","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"},
+
+  {"requirement":"diagnostics/machine-output-separation","criterion":"e0b1f7b54a7745558f4a5ec7acd8da1f1201348e","kind":"source","path":"crates/diagnostics/src/logging.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/machine-output-separation","criterion":"e0b1f7b54a7745558f4a5ec7acd8da1f1201348e","kind":"source","path":"crates/diagnostics/src/trace_events.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/machine-output-separation","criterion":"e0b1f7b54a7745558f4a5ec7acd8da1f1201348e","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/machine-output-separation","criterion":"e0b1f7b54a7745558f4a5ec7acd8da1f1201348e","kind":"document","path":"README.md","owner":"host"},
+  {"requirement":"diagnostics/machine-output-separation","criterion":"e0b1f7b54a7745558f4a5ec7acd8da1f1201348e","kind":"rule","rule":"evidence.program-state","repository":"chrono-harness/chrono-harness-instructions","sha256":"294cb612315bae0ec03e82773272d5e299999e40beaf6b91ebbe8ce377ad46dc"},
+
+  {"requirement":"diagnostics/producer-error-acceptance","criterion":"cd021fcd8ae26d15bb256947b127ebf5c2cbec5e","kind":"source","path":"crates/diagnostics/src/error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/producer-error-acceptance","criterion":"cd021fcd8ae26d15bb256947b127ebf5c2cbec5e","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/producer-error-acceptance","criterion":"cd021fcd8ae26d15bb256947b127ebf5c2cbec5e","kind":"source","path":"crates/diagnostics/src/trace_events.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/producer-error-acceptance","criterion":"cd021fcd8ae26d15bb256947b127ebf5c2cbec5e","kind":"document","path":"README.md","owner":"host"},
+  {"requirement":"diagnostics/producer-error-acceptance","criterion":"cd021fcd8ae26d15bb256947b127ebf5c2cbec5e","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"},
+
+  {"requirement":"diagnostics/recovered-error","criterion":"db782317ff4a202fbe7b2b9baabe9937aa95dd68","kind":"source","path":"crates/diagnostics/src/logging.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/recovered-error","criterion":"db782317ff4a202fbe7b2b9baabe9937aa95dd68","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/recovered-error","criterion":"db782317ff4a202fbe7b2b9baabe9937aa95dd68","kind":"rule","rule":"recovery.bounded","repository":"chrono-harness/chrono-harness-instructions","sha256":"f80b714723a2d9234450ab66eddbaa9bd2cc173a2be8f20b1e68d497f0a055f1"},
+
+  {"requirement":"diagnostics/rolling-file-limits","criterion":"a1293f469042bdca8148fd528413aa1ca6f28e7f","kind":"source","path":"crates/diagnostics/src/rolling.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/rolling-file-limits","criterion":"a1293f469042bdca8148fd528413aa1ca6f28e7f","kind":"proof","path":"crates/diagnostics/src/verified_rolling.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/rolling-file-limits","criterion":"a1293f469042bdca8148fd528413aa1ca6f28e7f","kind":"test","path":"crates/diagnostics-tests/tests/rolling.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/rolling-file-limits","criterion":"a1293f469042bdca8148fd528413aa1ca6f28e7f","kind":"document","path":"README.md","owner":"host"},
+
+  {"requirement":"diagnostics/rolling-file-limits","criterion":"af8c5ee4d86097b714159e9e23f7045308048c2b","kind":"source","path":"crates/diagnostics/src/rolling.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/rolling-file-limits","criterion":"af8c5ee4d86097b714159e9e23f7045308048c2b","kind":"proof","path":"crates/diagnostics/src/verified_rolling.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/rolling-file-limits","criterion":"af8c5ee4d86097b714159e9e23f7045308048c2b","kind":"test","path":"crates/diagnostics-tests/tests/verified_rolling.rs","owner":"diagnostics-tests"},
+
+  {"requirement":"diagnostics/secondary-failure","criterion":"8cb94943f8b777f97f1ff0f02c15fa2dd87c3247","kind":"source","path":"crates/diagnostics/src/error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/secondary-failure","criterion":"8cb94943f8b777f97f1ff0f02c15fa2dd87c3247","kind":"proof","path":"crates/diagnostics/src/verified_error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/secondary-failure","criterion":"8cb94943f8b777f97f1ff0f02c15fa2dd87c3247","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/secondary-failure","criterion":"8cb94943f8b777f97f1ff0f02c15fa2dd87c3247","kind":"test","path":"crates/diagnostics-tests/tests/verified_error.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/secondary-failure","criterion":"8cb94943f8b777f97f1ff0f02c15fa2dd87c3247","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"},
+
+  {"requirement":"diagnostics/structured-logging","criterion":"4779443f89615a662f213d88bd67a65d21dabf12","kind":"source","path":"crates/diagnostics/src/logging.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/structured-logging","criterion":"4779443f89615a662f213d88bd67a65d21dabf12","kind":"source","path":"crates/diagnostics/src/runtime.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/structured-logging","criterion":"4779443f89615a662f213d88bd67a65d21dabf12","kind":"source","path":"crates/diagnostics/src/main.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/structured-logging","criterion":"4779443f89615a662f213d88bd67a65d21dabf12","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/structured-logging","criterion":"4779443f89615a662f213d88bd67a65d21dabf12","kind":"document","path":"README.md","owner":"host"},
+  {"requirement":"diagnostics/structured-logging","criterion":"4779443f89615a662f213d88bd67a65d21dabf12","kind":"rule","rule":"evidence.program-state","repository":"chrono-harness/chrono-harness-instructions","sha256":"294cb612315bae0ec03e82773272d5e299999e40beaf6b91ebbe8ce377ad46dc"},
+
+  {"requirement":"diagnostics/structured-logging","criterion":"97620615be49b1007deda6e1a7b6b277d237a71d","kind":"source","path":"crates/diagnostics/src/rolling.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/structured-logging","criterion":"97620615be49b1007deda6e1a7b6b277d237a71d","kind":"proof","path":"crates/diagnostics/src/verified_rolling.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/structured-logging","criterion":"97620615be49b1007deda6e1a7b6b277d237a71d","kind":"test","path":"crates/diagnostics-tests/tests/rolling.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/structured-logging","criterion":"97620615be49b1007deda6e1a7b6b277d237a71d","kind":"document","path":"README.md","owner":"host"},
+  {"requirement":"diagnostics/structured-logging","criterion":"97620615be49b1007deda6e1a7b6b277d237a71d","kind":"rule","rule":"artifact.results","repository":"chrono-harness/chrono-harness-instructions","sha256":"075f32457917e4fe5c461d9ac8f042a691bee56e0aded4b44fc78b61514caf29"},
+
+  {"requirement":"diagnostics/structured-logging","criterion":"e1da72877ea342390ef2b1d951b497e1e5554f5f","kind":"source","path":"crates/diagnostics/src/runtime.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/structured-logging","criterion":"e1da72877ea342390ef2b1d951b497e1e5554f5f","kind":"proof","path":"crates/diagnostics/src/verified_runtime.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/structured-logging","criterion":"e1da72877ea342390ef2b1d951b497e1e5554f5f","kind":"test","path":"crates/diagnostics-tests/tests/verified_runtime.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/structured-logging","criterion":"e1da72877ea342390ef2b1d951b497e1e5554f5f","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/structured-logging","criterion":"e1da72877ea342390ef2b1d951b497e1e5554f5f","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"},
+
+  {"requirement":"diagnostics/trace-stream-read-error","criterion":"f3c62bb6b4fd12629672d632923205d05d1b2217","kind":"source","path":"crates/diagnostics/src/trace_events.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/trace-stream-read-error","criterion":"f3c62bb6b4fd12629672d632923205d05d1b2217","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/trace-stream-read-error","criterion":"f3c62bb6b4fd12629672d632923205d05d1b2217","kind":"proof","path":"crates/diagnostics/src/trace_events.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/trace-stream-read-error","criterion":"f3c62bb6b4fd12629672d632923205d05d1b2217","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"},
+
+  {"requirement":"diagnostics/typed-error-chain","criterion":"2c8447fcf184e808bb1c6fa782eece2329ac8632","kind":"source","path":"crates/diagnostics/src/error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/typed-error-chain","criterion":"2c8447fcf184e808bb1c6fa782eece2329ac8632","kind":"proof","path":"crates/diagnostics/src/verified_error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/typed-error-chain","criterion":"2c8447fcf184e808bb1c6fa782eece2329ac8632","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/typed-error-chain","criterion":"2c8447fcf184e808bb1c6fa782eece2329ac8632","kind":"rule","rule":"job.wait","repository":"chrono-harness/chrono-harness-instructions","sha256":"285113cb1e4c3494e8e6a7ed12af4eff095c09831c0e95b262dfd6ffc81e6b2a"},
+
+  {"requirement":"diagnostics/typed-error-chain","criterion":"33db6fdb0f96856d68529eb1f250cf4b5ddc596c","kind":"source","path":"crates/diagnostics/src/error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/typed-error-chain","criterion":"33db6fdb0f96856d68529eb1f250cf4b5ddc596c","kind":"proof","path":"crates/diagnostics/src/verified_error.rs","owner":"diagnostics"},
+  {"requirement":"diagnostics/typed-error-chain","criterion":"33db6fdb0f96856d68529eb1f250cf4b5ddc596c","kind":"test","path":"crates/diagnostics-tests/tests/records.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/typed-error-chain","criterion":"33db6fdb0f96856d68529eb1f250cf4b5ddc596c","kind":"test","path":"crates/diagnostics-tests/tests/verified_error.rs","owner":"diagnostics-tests"},
+  {"requirement":"diagnostics/typed-error-chain","criterion":"33db6fdb0f96856d68529eb1f250cf4b5ddc596c","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"fc02d88bd681dfca503c82e8b5b308d78a5ecec81d30c2a7ce433d2e4d369138"}
+]
