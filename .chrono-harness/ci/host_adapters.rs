@@ -70,21 +70,25 @@ pub fn setup_sequence(commands: &[String], instructions: bool) -> (accepted: boo
         || commands[1] == "mise exec -- chrono-instructions sync-rules --host-root .".to_string())
 }
 
-/// The public native route transfers the process to the host's installed scratch owner.
-pub fn native_owner_command(argv: &[String]) -> (accepted: bool)
+/// The public command gives the native driver the script name, Bash version,
+/// host recipe and the caller's argument vector.
+pub fn component_check_command(argv: &[String]) -> (accepted: bool)
     ensures accepted == (argv.len() == 7
-        && argv@[0]@ == "exec"@ && argv@[1]@ == "chrono-host-bootstrap"@
-        && argv@[2]@ == "native-scratch"@ && argv@[3]@ == "run"@
-        && argv@[4]@ == "/bin/bash"@ && argv@[5]@ == "./check.sh"@
-        && argv@[6]@ == "--native-in-directory"@),
+        && argv@[0]@ == "exec"@ && argv@[1]@ == "\".chrono-harness/ci/seeds/$asset\""@
+        && argv@[2]@ == "component-check-v1"@ && argv@[3]@ == "\"$0\""@
+        && argv@[4]@ == "\"${BASH_VERSINFO[0]}\""@
+        && argv@[5]@ == ".chrono-harness/ci/native-check.json"@ && argv@[6]@ == "\"$@\""@),
 {
-    argv.len() == 7 && argv[0] == "exec".to_string() && argv[1] == "chrono-host-bootstrap".to_string()
-        && argv[2] == "native-scratch".to_string() && argv[3] == "run".to_string()
-        && argv[4] == "/bin/bash".to_string() && argv[5] == "./check.sh".to_string()
-        && argv[6] == "--native-in-directory".to_string()
+    argv.len() == 7 && argv[0] == "exec".to_string()
+        && argv[1] == "\".chrono-harness/ci/seeds/$asset\"".to_string()
+        && argv[2] == "component-check-v1".to_string() && argv[3] == "\"$0\"".to_string()
+        && argv[4] == "\"${BASH_VERSINFO[0]}\"".to_string()
+        && argv[5] == ".chrono-harness/ci/native-check.json".to_string()
+        && argv[6] == "\"$@\"".to_string()
 }
 
 pub fn check_entrypoint() -> (s: &'static str) { include_str!("../../check.sh") }
+pub fn component_recipe() -> (s: &'static str) { include_str!("native-check.json") }
 
 pub fn mise_manifest() -> (s: &'static str) {
     include_str!("../../.config/mise/conf.d/chrono-harness.toml")
@@ -562,36 +566,36 @@ mod native {
     }
 
     #[test]
-    fn public_native_check_starts_the_scratch_owner() {
+    fn public_check_forwards_to_the_driver_with_the_diagnostics_recipe() {
         let source = check_entrypoint();
         let tree = shell_tree(source).unwrap();
         let root = tree.root_node();
         let mut cursor = root.walk();
-        let route = root
-            .named_children(&mut cursor)
-            .find(|node| {
-                node.kind() == "if_statement"
-                    && node
-                        .child_by_field_name("condition")
-                        .is_some_and(|condition| {
-                            &source[condition.byte_range()] == "[[ $# == 1 && $1 == --native ]]"
-                        })
-            })
-            .expect("the public --native branch");
-        let mut cursor = route.walk();
-        let commands: Vec<_> = route
-            .named_children(&mut cursor)
-            .filter(|node| node.kind() == "command")
-            .collect();
-        assert_eq!(commands.len(), 1);
-        let mut cursor = commands[0].walk();
-        let mut argv: Vec<_> = commands[0]
+        let handoff = root.named_children(&mut cursor).last().unwrap();
+        assert_eq!(handoff.kind(), "command");
+        let mut cursor = handoff.walk();
+        let argv: Vec<_> = handoff
             .named_children(&mut cursor)
             .map(|node| source[node.byte_range()].to_owned())
             .collect();
-        assert!(native_owner_command(&argv));
-        argv.remove(0);
-        assert!(!native_owner_command(&argv));
+        assert!(component_check_command(&argv));
+        assert!(!component_check_command(&argv[..argv.len() - 1]));
+
+        let recipe: serde_json::Value = serde_json::from_str(component_recipe()).unwrap();
+        assert_eq!(recipe["product"], "crates/diagnostics/Cargo.toml");
+        assert_eq!(recipe["tests"], "crates/diagnostics-tests/Cargo.toml");
+        assert_eq!(
+            recipe["sources"],
+            serde_json::json!([
+                "src/verified_error.rs",
+                "src/error.rs",
+                "src/verified_rolling.rs",
+                "src/rolling.rs",
+                "src/verified_runtime.rs",
+                "src/runtime.rs",
+                "src/trace_events.rs"
+            ])
+        );
     }
 
     fn setup_matches(source: &str, instructions: bool) -> bool {
