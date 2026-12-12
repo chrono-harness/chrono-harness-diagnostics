@@ -132,9 +132,9 @@ pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
 pub fn installer() -> (s: &'static str) { include_str!("install.sh") }
 pub fn ci_component_request() -> (s: &'static str) { include_str!("component.json") }
 pub fn ci_component_handoff(command: &String) -> (accepted: bool)
-    ensures accepted == (command@ == r#"CHRONO_PUBLIC_SH_ENTRY=$0 exec ".chrono-harness/ci/seeds/$asset" ci-install-component-v1 .chrono-harness/ci/component.json"#@),
+    ensures accepted == (command@ == r#"CHRONO_PUBLIC_SH_ENTRY=$0 exec "$directory/seeds/$asset" ci-install-component-v1 "$directory/component.json""#@),
 {
-    *command == r#"CHRONO_PUBLIC_SH_ENTRY=$0 exec ".chrono-harness/ci/seeds/$asset" ci-install-component-v1 .chrono-harness/ci/component.json"#.to_string()
+    *command == r#"CHRONO_PUBLIC_SH_ENTRY=$0 exec "$directory/seeds/$asset" ci-install-component-v1 "$directory/component.json""#.to_string()
 }
 pub fn workflow() -> (s: &'static str) { include_str!("../../.github/workflows/release.yml") }
 
