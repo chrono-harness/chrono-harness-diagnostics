@@ -587,8 +587,13 @@ mod native {
         assert_eq!(
             recipe["sources"],
             serde_json::json!([
-                "src/verified_error.rs", "src/error.rs", "src/verified_rolling.rs",
-                "src/rolling.rs", "src/verified_runtime.rs", "src/runtime.rs", "src/trace_events.rs"
+                "src/verified_error.rs",
+                "src/error.rs",
+                "src/verified_rolling.rs",
+                "src/rolling.rs",
+                "src/verified_runtime.rs",
+                "src/runtime.rs",
+                "src/trace_events.rs"
             ])
         );
     }
