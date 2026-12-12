@@ -146,6 +146,14 @@
         {
           "kind": "test-execution",
           "to": "test:diagnostics-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:check.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/check.yml"
         }
       ],
       "verification": {
@@ -156,6 +164,26 @@
             "operation": "verify.host-adapters"
           }
         ]
+      }
+    },
+    {
+      "path": ".chrono-harness/ci/component.json",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install.sh"
+        },
+        {
+          "kind": "test-execution",
+          "to": "test:diagnostics-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
       }
     },
     {
@@ -199,6 +227,10 @@
         {
           "kind": "test-execution",
           "to": "test:diagnostics-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install.sh"
         }
       ],
       "verification": {
@@ -215,6 +247,10 @@
         {
           "kind": "test-execution",
           "to": "test:diagnostics-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install.sh"
         }
       ],
       "verification": {

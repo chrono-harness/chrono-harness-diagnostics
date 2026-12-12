@@ -32,15 +32,6 @@ mod roadmap_lock {
 use roadmap_lock::{RoadmapAction, roadmap_action};
 
 verus! {
-pub enum Manager { Existing, Platform, Unavailable }
-pub fn manager(available: bool, hosted: bool) -> (action: Manager)
-    ensures available ==> action == Manager::Existing,
-        !available && hosted ==> action == Manager::Platform,
-        !available && !hosted ==> action == Manager::Unavailable,
-{
-    if available { Manager::Existing } else if hosted { Manager::Platform } else { Manager::Unavailable }
-}
-
 /// These are the consecutive commands rendered into source.steps[2].run.
 /// The shell is required to start with errexit; a failed command ends the job.
 #[derive(Clone, Copy)]
@@ -139,6 +130,12 @@ pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
 }
 
 pub fn installer() -> (s: &'static str) { include_str!("install.sh") }
+pub fn ci_component_request() -> (s: &'static str) { include_str!("component.json") }
+pub fn ci_component_handoff(command: &String) -> (accepted: bool)
+    ensures accepted == (command@ == r#"CHRONO_PUBLIC_SH_ENTRY=$0 exec "$directory/seeds/$asset" ci-install-component-v1 "$directory/component.json""#@),
+{
+    *command == r#"CHRONO_PUBLIC_SH_ENTRY=$0 exec "$directory/seeds/$asset" ci-install-component-v1 "$directory/component.json""#.to_string()
+}
 pub fn workflow() -> (s: &'static str) { include_str!("../../.github/workflows/release.yml") }
 
 pub fn deployed_roadmap() -> (&'static str, &'static str) {
@@ -484,18 +481,6 @@ mod native {
         node.utf8_text(source.as_bytes()).unwrap()
     }
 
-    #[derive(Default)]
-    struct InstallEvidence {
-        calls: Vec<(String, String)>,
-        decisions: Vec<(String, String)>,
-        guards: Vec<String>,
-        branches: Vec<(String, String)>,
-        assignments: Vec<String>,
-        redirects: Vec<String>,
-        logic: Vec<String>,
-        scopes: Vec<String>,
-    }
-
     fn shell_tree(source: &str) -> Option<tree_sitter::Tree> {
         let mut parser = tree_sitter::Parser::new();
         parser
@@ -504,65 +489,6 @@ mod native {
         parser
             .parse(source, None)
             .filter(|tree| !tree.root_node().has_error())
-    }
-
-    fn observe(node: tree_sitter::Node<'_>, src: &str, arm: &str, e: &mut InstallEvidence) {
-        if matches!(
-            node.kind(),
-            "if_statement" | "else_clause" | "for_statement" | "do_group"
-        ) {
-            let mut cursor = node.walk();
-            e.scopes.push(
-                node.named_children(&mut cursor)
-                    .filter(|child| child.kind() != "comment")
-                    .map(|child| child.kind())
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            );
-        }
-        let mut context = arm;
-        let child = |i| text(node.named_child(i).unwrap(), src);
-        match node.kind() {
-            "case_item" => {
-                context = child(0);
-                if context.starts_with("manager-")
-                    || context.starts_with("platform-")
-                    || context.starts_with("chrono-")
-                    || context == "*"
-                {
-                    let mut cursor = node.walk();
-                    let values: Vec<_> = node
-                        .named_children(&mut cursor)
-                        .filter(|c| c.kind() == "variable_assignment")
-                        .map(|c| text(c, src))
-                        .collect();
-                    e.decisions.push((context.to_owned(), values.join(" ")));
-                }
-            }
-            "command" => e.calls.push((arm.to_owned(), text(node, src).to_owned())),
-            "test_command" => e.guards.push(text(node, src).to_owned()),
-            "variable_assignment"
-                if !arm.starts_with("manager-") && !arm.starts_with("platform-") && arm != "*" =>
-            {
-                e.assignments.push(text(node, src).to_owned())
-            }
-            "file_redirect" => e.redirects.push(text(node, src).to_owned()),
-            "if_statement" | "case_statement" | "for_statement" | "function_definition" => e
-                .branches
-                .push((node.kind().to_owned(), child(0).to_owned())),
-            "list" | "pipeline" | "negated_command" | "subshell" | "declaration_command" => {
-                e.logic.push(text(node, src).to_owned())
-            }
-            // Backgrounding or falling through to another case arm changes dispatch.
-            "&" | ";&" | ";;&" | "while_statement" | "elif_clause" => {
-                e.logic.push(node.kind().to_owned())
-            }
-            _ => {}
-        }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            observe(child, src, context, e);
-        }
     }
 
     #[test]
@@ -702,257 +628,39 @@ mod native {
         assert!(!setup_matches(extra, false));
     }
 
-    fn bootstrap_matches(src: &str) -> bool {
-        let Some(tree) = shell_tree(src) else {
-            return false;
-        };
-        let mut e = InstallEvidence::default();
-        observe(tree.root_node(), src, "main", &mut e);
-        let mut expected = Vec::new();
-        for available in [false, true] {
-            for hosted in [false, true] {
-                let action = match manager(available, hosted) {
-                    Manager::Existing => "existing",
-                    Manager::Platform => "platform",
-                    Manager::Unavailable => "unavailable",
-                };
-                expected.push((
-                    format!("manager-{}{}", u8::from(available), u8::from(hosted)),
-                    format!("choice={action}"),
-                ));
-            }
-        }
-        expected.extend([
-            ("platform-Darwin/arm64".into(),"choice=macos-arm64 digest=87b2bd5a1b88a612ee8856df23499404b115870b5a8a8e008763c7cd51c8d412".into()),
-            ("platform-Linux/x86_64".into(),"choice=linux-x64 digest=9c12c24f5eac6b6357e5265e2629166cc3005459037f5d747680a99e375ff2ab".into()),
-            ("*".into(),"choice=unsupported".into()),
-        ]);
-        let fixed_components = [
-            ("chrono-harness", "CHRONO_CI_HARNESS_EXECUTABLE"),
-            ("chrono-worktree", "CHRONO_CI_WORKTREE_EXECUTABLE"),
-            ("chrono-diagnostics", "CHRONO_CI_DIAGNOSTICS_EXECUTABLE"),
-            ("chrono-judge-ci", "CHRONO_CI_JUDGE_CI_EXECUTABLE"),
-            ("chrono-judge-routes", "CHRONO_CI_JUDGE_ROUTES_EXECUTABLE"),
-            (
-                "chrono-judge-registration",
-                "CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE",
-            ),
-            (
-                "chrono-judge-projects",
-                "CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE",
-            ),
-            ("chrono-judge-filemap", "CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE"),
-            (
-                "chrono-host-bootstrap",
-                "CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
-            ),
-        ];
-        let fixed_assignments: Vec<_> = fixed_components
-            .iter()
-            .map(|(tool, variable)| {
-                format!(
-                    "executable=${{{variable}:?missing fixed {tool} from the installation Action}}"
-                )
-            })
-            .collect();
-        expected.extend(
-            fixed_components
-                .iter()
-                .zip(&fixed_assignments)
-                .map(|((tool, _), executable)| ((*tool).to_owned(), executable.clone())),
-        );
-        expected.push(("*".into(), String::new()));
-        let required: &[(&str, &str)] = &[
-            ("main", "set -eu"),
-            ("main", "command -v mise"),
-            (
-                "main",
-                r#"ci_install_choice "manager-$manager_available$hosted""#,
-            ),
-            (
-                "main",
-                r#"mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX""#,
-            ),
-            ("main", r#"trap 'rm -rf -- "$stage"' EXIT"#),
-            (
-                "main",
-                r#"sed "s|url = \"\(https://github\.com/[^?\" ]*\)\(\?[^\"]*\)\{0,1\}\"|url = \"\1?request=$request\"|" \
-        .config/mise/conf.d/chrono-harness.toml"#,
-            ),
-            (
-                "platform",
-                r#"ci_install_choice "platform-$(uname -s)/$(uname -m)""#,
-            ),
-            ("platform", "uname -s"),
-            ("platform", "uname -m"),
-            ("unsupported", "echo 'Unsupported runner platform'"),
-            ("unsupported", "exit 1"),
-            (
-                "platform",
-                r#"curl --fail --silent --show-error --location "https://github.com/jdx/mise/releases/download/v2026.11.12/mise-v2026.11.12-$asset" --output "$manager""#,
-            ),
-            ("platform", r#"cd "$stage""#),
-            ("platform", r#"echo "$digest  mise""#),
-            ("platform", "shasum -a 256 -c -"),
-            ("platform", r#"chmod 700 "$manager""#),
-            (
-                "unavailable",
-                "echo 'Install mise and run mise trust in the checkout'",
-            ),
-            ("unavailable", "exit 1"),
-            (
-                "main",
-                "set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-host-bootstrap verus chrono-inputs chrono-judge-cost chrono-judge-mixed chrono-judge-workflow",
-            ),
-            ("main", "mkdir -p .chrono-harness/bin"),
-            (
-                r#""$RUNNER_TEMP"/chrono-component.*/"$tool""#,
-                r#"test -x "$executable""#,
-            ),
-            ("*", r#"echo "Invalid verified executable path for $tool""#),
-            ("*", "exit 1"),
-            ("main", r#""$manager" -C "$mise_dir" which "$tool""#),
-            ("main", r#""$manager" -C "$mise_dir" install "http:$tool""#),
-            ("main", r#""$manager" -C "$mise_dir" which "$tool""#),
-            (
-                "main",
-                r#"ln -sfn "$executable" ".chrono-harness/bin/$tool""#,
-            ),
-            ("main", r#"dirname "$executable""#),
-        ];
-        let calls: Vec<_> = e
-            .calls
-            .iter()
-            .map(|(arm, cmd)| (arm.as_str(), cmd.as_str()))
-            .collect();
-        let hosted_guard = r#"[ "${GITHUB_ACTIONS:-}" = true ]"#;
-        let on_github = r#"[ "$hosted" = 1 ]"#;
-        let fixed_executable = r#"[ -n "$executable" ]"#;
-        let path_guard = r#"[ -n "${GITHUB_PATH:-}" ]"#;
-        let lookup = r#"executable=$("$manager" -C "$mise_dir" which "$tool" 2>/dev/null)"#;
-        let checksum = r#"(cd "$stage" && echo "$digest  mise" | shasum -a 256 -c -)"#;
-        let branches: Vec<_> = e
-            .branches
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
-        let scopes = [
-            "redirected_statement variable_assignment else_clause",
-            "variable_assignment",
-            "test_command variable_assignment else_clause",
-            "variable_assignment",
-            "test_command variable_assignment command variable_assignment variable_assignment redirected_statement declaration_command",
-            "variable_name do_group",
-            "variable_assignment if_statement if_statement command if_statement",
-            "test_command case_statement",
-            "test_command case_statement elif_clause",
-            "test_command redirected_statement",
-        ];
-        let mut expected_assignments = vec![
-            "manager_available=1",
-            "manager_available=0",
-            "hosted=1",
-            "hosted=0",
-            "mise_dir=$PWD",
-            r#"stage=$(mktemp -d "$RUNNER_TEMP/diagnostics-mise.XXXXXXXX")"#,
-            "mise_dir=$stage",
-            r#"request=${stage##*/}"#,
-            r#"MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
-            "manager=mise",
-            "asset=$choice",
-            "manager=$stage/mise",
-            "executable=",
-        ];
-        expected_assignments.extend(fixed_assignments.iter().map(String::as_str));
-        expected_assignments.extend([
-            lookup,
-            r#"executable=$("$manager" -C "$mise_dir" which "$tool")"#,
-        ]);
-        src.starts_with("#!/bin/sh\n")
-            && e.scopes == scopes
-            && e.decisions == expected
-            && calls == required
-            && e.guards
-                == [
-                    hosted_guard,
-                    on_github,
-                    on_github,
-                    fixed_executable,
-                    path_guard,
-                ]
-            && branches
-                == [
-                    ("function_definition", "ci_install_choice"),
-                    ("case_statement", "$1"),
-                    ("if_statement", "command -v mise >/dev/null 2>&1"),
-                    ("if_statement", hosted_guard),
-                    ("if_statement", on_github),
-                    ("case_statement", "$choice"),
-                    ("case_statement", "$choice"),
-                    ("for_statement", "tool"),
-                    ("if_statement", on_github),
-                    ("case_statement", "$tool"),
-                    ("if_statement", fixed_executable),
-                    ("case_statement", "$executable"),
-                    ("if_statement", path_guard),
-                ]
-            && e.assignments == expected_assignments
-            && e.redirects
-                == [
-                    ">/dev/null",
-                    "2>&1",
-                    r#"> "$stage/mise.toml""#,
-                    ">&2",
-                    ">&2",
-                    ">&2",
-                    "2>/dev/null",
-                    r#">> "$GITHUB_PATH""#,
-                ]
-            && e.logic
-                == [
-                    r#"export MISE_TRUSTED_CONFIG_PATHS="$mise_dir""#,
-                    checksum,
-                    r#"cd "$stage" && echo "$digest  mise" | shasum -a 256 -c -"#,
-                    r#"echo "$digest  mise" | shasum -a 256 -c -"#,
-                    "elif_clause",
-                    r#"! executable=$("$manager" -C "$mise_dir" which "$tool" 2>/dev/null)"#,
-                ]
-    }
-
     #[test]
     fn bootstrap_routes_and_arguments_bind_to_the_checked_script() {
-        let src = installer();
-        assert!(bootstrap_matches(src));
-        assert!(bootstrap_matches(&src.replace(
-            "mkdir -p .chrono-harness/bin",
-            "# prepare local links\nmkdir -p .chrono-harness/bin"
-        )));
-        for (before, after) in [
-            ("which \"$tool\"", "which broken"),
-            ("shasum -a 256 -c -", "true"),
-            ("&& echo", "|| echo"),
-            ("choice=unavailable", "choice=existing"),
-            ("exit 1", "exit 0"),
-            ("case $1 in", "case $2 in"),
-            ("for tool;", "for tool in one;"),
-            ("hosted=1; else hosted=0", "hosted=0; else hosted=1"),
-            ("manager=$stage/mise", "manager=mise"),
-            ("?request=$request", "?request=cached"),
-            (
-                "chrono-judge-ci) executable=",
-                "chrono-host-bootstrap) executable=",
-            ),
-            (
-                "CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
-                "CHRONO_CI_EXECUTABLE",
-            ),
-            (r#""$RUNNER_TEMP"/chrono-component.*/"$tool""#, "*"),
-            (r#"test -x "$executable""#, "true"),
-            (r#">> "$GITHUB_PATH""#, r#"> "$GITHUB_PATH""#),
-        ] {
-            assert!(src.contains(before));
-            assert!(!bootstrap_matches(&src.replace(before, after)));
-        }
+        let source = installer();
+        let tree = shell_tree(source).unwrap();
+        let root = tree.root_node();
+        let mut cursor = root.walk();
+        let handoff = root.named_children(&mut cursor).last().unwrap();
+        assert!(ci_component_handoff(&text(handoff, source).to_owned()));
+
+        let request: serde_json::Value = serde_json::from_str(ci_component_request()).unwrap();
+        assert_eq!(request["stage_prefix"], "diagnostics-mise.");
+        assert_eq!(request["recipe"], ".config/mise/conf.d/chrono-harness.toml");
+        assert_eq!(request["replace_existing_query"], true);
+        assert_eq!(
+            request["tools"],
+            serde_json::json!([
+                "chrono-harness=CHRONO_CI_HARNESS_EXECUTABLE",
+                "chrono-worktree=CHRONO_CI_WORKTREE_EXECUTABLE",
+                "chrono-diagnostics=CHRONO_CI_DIAGNOSTICS_EXECUTABLE",
+                "chrono-ci",
+                "chrono-judge-ci=CHRONO_CI_JUDGE_CI_EXECUTABLE",
+                "chrono-judge-routes=CHRONO_CI_JUDGE_ROUTES_EXECUTABLE",
+                "chrono-judge-registration=CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE",
+                "chrono-judge-projects=CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE",
+                "chrono-judge-filemap=CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE",
+                "chrono-host-bootstrap=CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
+                "verus",
+                "chrono-inputs",
+                "chrono-judge-cost",
+                "chrono-judge-mixed",
+                "chrono-judge-workflow"
+            ])
+        );
     }
 
     fn needs(job: &Value, predecessor: &str) -> bool {
