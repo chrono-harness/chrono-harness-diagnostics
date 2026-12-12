@@ -911,6 +911,7 @@
           "tool:git",
           "input:git-executable",
           "environment:PATH",
+          "environment:RUNNER_TEMP",
           "environment:HOME",
           "environment:GITHUB_EVENT_NAME",
           "environment:GITHUB_EVENT_PATH",
