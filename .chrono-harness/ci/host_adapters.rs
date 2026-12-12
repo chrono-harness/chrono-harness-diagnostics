@@ -737,7 +737,6 @@ mod native {
                 "CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE",
             ),
             ("chrono-judge-filemap", "CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE"),
-            ("chrono-ci", "CHRONO_CI_EXECUTABLE"),
             (
                 "chrono-host-bootstrap",
                 "CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
@@ -935,7 +934,7 @@ mod native {
             ("manager=$stage/mise", "manager=mise"),
             ("?request=$request", "?request=cached"),
             (
-                "chrono-ci) executable=",
+                "chrono-judge-ci) executable=",
                 "chrono-host-bootstrap) executable=",
             ),
             (
