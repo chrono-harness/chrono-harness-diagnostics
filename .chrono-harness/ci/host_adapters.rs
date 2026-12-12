@@ -1068,6 +1068,11 @@ mod native {
             })
     }
 
+    const INSTALL_PUBLISHER: &str = concat!(
+        "chrono-harness/chrono-harness-copier/.github/workflows/",
+        "publish-component-action.yml@30c417cccb67b27ec878ef4665f0b79550aea341",
+    );
+
     fn install_action_gate(doc: &Value) -> bool {
         let inputs = &doc["on"]["workflow_dispatch"]["inputs"];
         let tag = &inputs["tag"];
@@ -1090,11 +1095,7 @@ mod native {
             })
             && job["permissions"].as_mapping().map(|v| v.len()) == Some(1)
             && job["permissions"]["contents"].as_str() == Some("write")
-            && job["uses"].as_str()
-                == Some(concat!(
-                    "chrono-harness/chrono-harness-copier/.github/workflows/",
-                    "publish-component-action.yml@c4cab7ac98c7b3436ada7548e892ea8157874499",
-                ))
+            && job["uses"].as_str() == Some(INSTALL_PUBLISHER)
             && job["with"].as_mapping().map(|v| v.len()) == Some(2)
             && job["with"]["binary"].as_str() == Some("chrono-diagnostics")
             && job["with"]["tag"].as_str()
@@ -1192,8 +1193,8 @@ mod native {
             ("  source:\n", "  source:\n    continue-on-error: true\n"),
             ("tags: ['v*']", "tags: ['*']"),
             (
-                "8cea129e9105f363eb08642ec98e13e6561afe22",
-                "component-actions/stable",
+                INSTALL_PUBLISHER,
+                "chrono-harness/chrono-harness-copier/.github/workflows/publish-component-action.yml@stable",
             ),
             ("needs: [source, publish]", "needs: [source]"),
             (

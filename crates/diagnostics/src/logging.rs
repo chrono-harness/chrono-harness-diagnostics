@@ -29,7 +29,7 @@ pub(crate) fn publication<T>(finished: bool, stopped: Option<T>) -> (out: Public
 
 /// Finalize under the existing sink lock. Only the first healthy finish flushes.
 pub(crate) fn begin_finish(finished: &mut bool, stopped: bool) -> (flush: bool)
-    ensures *finished, flush == (!*old(finished) && !stopped),
+    ensures *final(finished), flush == (!*old(finished) && !stopped),
 {
     let flush = !*finished && !stopped;
     *finished = true;
