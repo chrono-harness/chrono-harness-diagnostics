@@ -76,6 +76,7 @@
       "GITHUB_RUN_ID",
       "HOME",
       "PATH",
+      "RUNNER_TEMP",
       "RUSTUP_HOME",
       "RUSTUP_TOOLCHAIN",
       "SDKROOT",
@@ -160,7 +161,7 @@
         "id": "chrono-ci",
         "location": ".chrono-harness/bin/chrono-ci",
         "presence": "present",
-        "sha256": "32568e00852ca0dec2097ad23b183610aa7fc6707ec2e0a706d2a9a1631d48ff"
+        "sha256": "4056fe800e0ae13f221ac08f996bb091f2bbafc7e289e828dda606cc1481833a"
       },
       {
         "id": "chrono-judge-ci",
