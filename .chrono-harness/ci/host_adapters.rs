@@ -780,7 +780,7 @@ mod native {
 
     const INSTALL_PUBLISHER: &str = concat!(
         "chrono-harness/chrono-harness-copier/.github/workflows/",
-        "publish-component-action.yml@a826da1d5f493d4c52d7f12702efcf2b01c7a97e",
+        "publish-component-action.yml@c411a3e87ce0faed2ff33e193a663df0feeb3da1",
     );
 
     fn install_action_gate(doc: &Value) -> bool {
