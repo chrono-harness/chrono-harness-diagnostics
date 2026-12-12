@@ -133,6 +133,7 @@ pub fn needs_rotation(length: u64, max_bytes: u64, record_bytes: u64) -> (rotate
     length > max_bytes - record_bytes
 }
 
+#[verifier::prophetic]
 pub open spec fn regular_result<E, M, I>(
     observed: Result<bool, E>, missing: M, invalid: I, out: Result<bool, E>,
 ) -> bool
@@ -195,17 +196,19 @@ pub open spec fn phase_result<S, E>(
 /// 按原顺序调用每个槽位；返回当前失败的完整状态和错误，不执行后续槽位。
 fn run_phase<S, E, F>(
     initial: S, first: usize, end: usize, operation: F,
-    #[cfg(verus_keep_ghost)] Ghost(step): Ghost<spec_fn(S, usize, (S, Result<(), E>)) -> bool>,
 ) -> (out: (S, Result<(), E>))
     where F: Fn(S, usize) -> (S, Result<(), E>),
     requires first <= end,
         forall|state: S, index: usize| first <= index < end ==>
             #[trigger] operation.requires((state, index)),
-        forall|state: S, index: usize, observed: (S, Result<(), E>)|
+    ensures forall|step: spec_fn(S, usize, (S, Result<(), E>)) -> bool|
+        (forall|state: S, index: usize, observed: (S, Result<(), E>)|
             first <= index < end && #[trigger] operation.ensures((state, index), observed)
-                ==> step(state, index, observed),
-    ensures phase_result(initial, first, end, step, out),
+                ==> step(state, index, observed))
+        ==> #[trigger] phase_result(initial, first, end, step, out),
 {
+    let ghost step = |state: S, index: usize, observed: (S, Result<(), E>)|
+        operation.ensures((state, index), observed);
     let mut state = initial;
     let mut index = first;
     let ghost states = seq![initial];
@@ -214,22 +217,34 @@ fn run_phase<S, E, F>(
             states.len() == index as int - first as int + 1,
             states.last() == state,
             phase_prefix(states, initial, first as int, step),
+            forall|s: S, i: usize, result: (S, Result<(), E>)| #[trigger] step(s, i, result)
+                == operation.ensures((s, i), result),
             forall|state: S, index: usize| first <= index < end ==>
                 #[trigger] operation.requires((state, index)),
-            forall|state: S, index: usize, observed: (S, Result<(), E>)|
-                first <= index < end && #[trigger] operation.ensures((state, index), observed)
-                    ==> step(state, index, observed),
         decreases end - index,
     {
         let ghost before = state;
         let observed = operation(state, index);
         let ghost original = observed;
         let (after, result) = observed;
+        assert(operation.ensures((before, index), original));
         assert(step(before, index, original));
         match result {
             Err(error) => {
                 let out = (after, Err(error));
-                assert(phase_result(initial, first, end, step, out));
+                assert forall|relation: spec_fn(S, usize, (S, Result<(), E>)) -> bool|
+                    (forall|s: S, i: usize, result: (S, Result<(), E>)|
+                        first <= i < end && #[trigger] operation.ensures((s, i), result)
+                            ==> relation(s, i, result))
+                    implies #[trigger] phase_result(initial, first, end, relation, out) by {
+                    assert forall|j: int| 0 <= j < states.len() - 1 implies
+                        #[trigger] relation(states[j], (first as int + j) as usize,
+                            (states[j + 1], Ok::<(), E>(()))) by {
+                        assert(step(states[j], (first as int + j) as usize,
+                            (states[j + 1], Ok::<(), E>(()))));
+                    }
+                    assert(phase_prefix(states, initial, first as int, relation));
+                }
                 return out;
             },
             Ok(_success) => {
@@ -260,10 +275,23 @@ fn run_phase<S, E, F>(
         index += 1;
     }
     let out = (state, Ok(()));
-    assert(phase_result(initial, first, end, step, out));
+    assert forall|relation: spec_fn(S, usize, (S, Result<(), E>)) -> bool|
+        (forall|s: S, i: usize, result: (S, Result<(), E>)|
+            first <= i < end && #[trigger] operation.ensures((s, i), result)
+                ==> relation(s, i, result))
+        implies #[trigger] phase_result(initial, first, end, relation, out) by {
+        assert forall|j: int| 0 <= j < states.len() - 1 implies
+            #[trigger] relation(states[j], (first as int + j) as usize,
+                (states[j + 1], Ok::<(), E>(()))) by {
+            assert(step(states[j], (first as int + j) as usize,
+                (states[j + 1], Ok::<(), E>(()))));
+        }
+        assert(phase_prefix(states, initial, first as int, relation));
+    }
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn check_result<S, E, C>(
     state: S, index: usize, check: C, out: (S, Result<(), E>),
 ) -> bool
@@ -304,6 +332,7 @@ fn check_slot<S, E, C>(state: S, index: usize, check: &C)
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn remove_result<S, E, C, D>(
     initial: S, index: usize, check: C, remove: D, out: (S, Result<(), E>),
 ) -> bool
@@ -339,6 +368,7 @@ fn remove_member<S, E, C, D>(state: S, index: usize, check: &C, remove: &D)
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn move_result<S, E, C, R>(
     initial: S, target: usize, check: C, rename: R, out: (S, Result<(), E>),
 ) -> bool
@@ -374,6 +404,7 @@ fn move_member<S, E, C, R>(state: S, target: usize, check: &C, rename: &R)
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn checked_phase<S, E, C>(
     initial: S, count: usize, check: C, out: (S, Result<(), E>),
 ) -> bool
@@ -393,15 +424,11 @@ fn validate_members<S, E, C>(state: S, count: usize, check: &C)
     let operation = |state: S, index: usize| -> (out: (S, Result<(), E>))
         ensures check_result(state, index, *check, out),
     { check_slot(state, index, check) };
-    #[cfg(verus_keep_ghost)]
-    let out = run_phase(state, 0, count, operation,
-        Ghost(|state: S, index: usize, observed: (S, Result<(), E>)|
-            check_result(state, index, *check, observed)));
-    #[cfg(not(verus_keep_ghost))]
     let out = run_phase(state, 0, count, operation);
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn adoption_result<S, E, C, D>(
     initial: S, count: usize, check: C, remove: D, out: (S, Result<(), E>),
 ) -> bool
@@ -439,11 +466,6 @@ pub fn adopt_members<S, E, C, D>(state: S, count: usize, check: C, remove: D)
             let operation = |state: S, index: usize| -> (out: (S, Result<(), E>))
                 ensures remove_result(state, index, *check_ref, *remove_ref, out),
             { remove_member(state, index, check_ref, remove_ref) };
-            #[cfg(verus_keep_ghost)]
-            let out = run_phase(state, count, MAX_FILES, operation,
-                Ghost(|state: S, index: usize, result: (S, Result<(), E>)|
-                    remove_result(state, index, check, remove, result)));
-            #[cfg(not(verus_keep_ghost))]
             let out = run_phase(state, count, MAX_FILES, operation);
             out
         },
@@ -452,6 +474,7 @@ pub fn adopt_members<S, E, C, D>(state: S, count: usize, check: C, remove: D)
     out
 }
 
+#[verifier::prophetic]
 pub open spec fn rotation_result<S, E, C, D, R>(
     initial: S, count: usize, check: C, remove: D, rename: R, out: (S, Result<(), E>),
 ) -> bool
@@ -504,11 +527,6 @@ pub fn rotate_members<S, E, C, D, R>(state: S, count: usize, check: C, remove: D
                         requires offset < count - 1,
                         ensures move_result(state, (count - 1 - offset) as usize, *check_ref, *rename_ref, out),
                     { move_member(state, count - 1 - offset, check_ref, rename_ref) };
-                    #[cfg(verus_keep_ghost)]
-                    let out = run_phase(state, 0, count - 1, operation,
-                        Ghost(|state: S, offset: usize, result: (S, Result<(), E>)|
-                            move_result(state, (count - 1 - offset) as usize, check, rename, result)));
-                    #[cfg(not(verus_keep_ghost))]
                     let out = run_phase(state, 0, count - 1, operation);
                     out
                 },
