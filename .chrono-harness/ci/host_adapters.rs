@@ -32,17 +32,14 @@ mod roadmap_lock {
 use roadmap_lock::{RoadmapAction, roadmap_action};
 
 verus! {
-/// These are the consecutive commands rendered into source.steps[2].run.
-/// The shell is required to start with errexit; a failed command ends the job.
-#[derive(Clone, Copy)]
-pub enum Stage { Prepare, CheckTag }
-pub fn source_steps() -> (steps: Vec<Stage>)
-    ensures steps@ == seq![Stage::Prepare, Stage::CheckTag],
+/// The installed Host Release command writes the tag result and publishes
+/// exactly the two registered assets in the order used by the release manifest.
+pub fn release_commands(source: &str, publish: &str) -> (accepted: bool)
+    ensures accepted == (source@ == "\"$HOST_RELEASE\" check-pushed-tag \"$GITHUB_REF_NAME\" --github-output"@
+        && publish@ == "\"$HOST_RELEASE\" publish-assets chrono-diagnostics-macos-aarch64 chrono-diagnostics-linux-x86_64"@),
 {
-    let mut steps = Vec::new();
-    steps.push(Stage::Prepare);
-    steps.push(Stage::CheckTag);
-    steps
+    source == "\"$HOST_RELEASE\" check-pushed-tag \"$GITHUB_REF_NAME\" --github-output"
+        && publish == "\"$HOST_RELEASE\" publish-assets chrono-diagnostics-macos-aarch64 chrono-diagnostics-linux-x86_64"
 }
 
 /// GitHub applies its default success condition to a required predecessor.
@@ -750,13 +747,19 @@ mod native {
         let Some(requirements) = publish["needs"].as_sequence() else {
             return false;
         };
-        let Some(publisher) = publish["steps"]
-            .as_sequence()
-            .and_then(|steps| steps.last())
+        let Some([_, installed, publisher]) = publish["steps"].as_sequence().map(Vec::as_slice)
         else {
             return false;
         };
-        source_command_plan(shell)
+        let Some(command) = publisher["run"].as_str() else {
+            return false;
+        };
+        release_commands(shell, command)
+            && installed == installer
+            && publisher["env"]["HOST_RELEASE"] == decision["env"]["HOST_RELEASE"]
+            && publisher["env"]["GH_TOKEN"].as_str() == Some("${{ github.token }}")
+            && publisher["working-directory"].as_str() == Some("${{ runner.temp }}/dist")
+            && publisher["shell"].as_str() == Some("bash")
             && needs(build, "source")
             && requirements.len() == 2
             && ["source", "build"].iter().all(|expected| {
@@ -773,12 +776,6 @@ mod native {
             })
             && publisher["env"]["PRERELEASE"].as_str()
                 == Some("${{ needs.source.outputs.prerelease }}")
-            && publisher["run"].as_str().is_some_and(|shell| {
-                shell
-                    .split_ascii_whitespace()
-                    .filter(|arg| arg.starts_with("--prerelease"))
-                    .eq([r#"--prerelease="$PRERELEASE""#])
-            })
     }
 
     const INSTALL_PUBLISHER: &str = concat!(
@@ -822,57 +819,6 @@ mod native {
             })
     }
 
-    // Read each top-level command from the real source step. Formatting and
-    // comments between statements do not affect which dependent job can run.
-    fn source_command_plan(shell: &str) -> bool {
-        let Some(tree) = shell_tree(shell) else {
-            return false;
-        };
-        let root = tree.root_node();
-        let mut cursor = root.walk();
-        let mut statements = root
-            .named_children(&mut cursor)
-            .filter(|node| node.kind() != "comment");
-        let mut take = |kind: &str, args: &[&str]| {
-            let Some(node) = statements.next() else {
-                return false;
-            };
-            if node.kind() != kind {
-                return false;
-            }
-            let mut cursor = node.walk();
-            let actual: Vec<_> = node
-                .named_children(&mut cursor)
-                .map(|child| text(child, shell))
-                .collect();
-            actual == args
-        };
-        for stage in source_steps() {
-            let valid = match stage {
-                Stage::Prepare => take("command", &["set", "-euo", "pipefail"]),
-                Stage::CheckTag => {
-                    take(
-                        "variable_assignment",
-                        &[
-                            "prerelease",
-                            r#"$("$HOST_RELEASE" check-pushed-tag "$GITHUB_REF_NAME" --prerelease)"#,
-                        ],
-                    ) && take(
-                        "redirected_statement",
-                        &[
-                            r#"printf 'prerelease=%s\n' "$prerelease""#,
-                            r#">> "$GITHUB_OUTPUT""#,
-                        ],
-                    )
-                }
-            };
-            if !valid {
-                return false;
-            }
-        }
-        !root.children(&mut root.walk()).any(|n| n.kind() == "&") && statements.next().is_none()
-    }
-
     #[test]
     fn release_gate_binds_artifact_identity_tag_forwarding_and_dependencies() {
         let source = workflow();
@@ -902,7 +848,12 @@ mod native {
                 "needs.source.outputs.prerelease",
                 "needs.build.outputs.prerelease",
             ),
-            (r#"--prerelease="$PRERELEASE""#, "--prerelease=false"),
+            ("--github-output", "--prerelease"),
+            ("publish-assets", "publish-self-release"),
+            (
+                "chrono-diagnostics-macos-aarch64 chrono-diagnostics-linux-x86_64",
+                "chrono-diagnostics-linux-x86_64 chrono-diagnostics-macos-aarch64",
+            ),
             ("  source:\n", "  source:\n    continue-on-error: true\n"),
             ("tags: ['v*']", "tags: ['*']"),
             (
