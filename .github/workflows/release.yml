@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - name: Install fixed release verifier
         id: host-release
-        uses: chrono-harness/chrono-harness-host-release@5c2510856f031944d568c725c1772721b3b47a39
+        uses: chrono-harness/chrono-harness-host-release@1359a65bc9d6a7376e24e8710bc6f7efa1fc3bfc
       - name: Verify release branch
         id: tag
         shell: bash
@@ -71,7 +71,7 @@ jobs:
           merge-multiple: true
       - name: Install fixed release verifier
         id: host-release
-        uses: chrono-harness/chrono-harness-host-release@5c2510856f031944d568c725c1772721b3b47a39
+        uses: chrono-harness/chrono-harness-host-release@1359a65bc9d6a7376e24e8710bc6f7efa1fc3bfc
       - name: Publish binaries and their checksums
         working-directory: ${{ runner.temp }}/dist
         env:
