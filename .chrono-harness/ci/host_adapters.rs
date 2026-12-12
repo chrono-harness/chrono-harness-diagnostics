@@ -124,9 +124,9 @@ pub fn selected_mise_manifest() -> (s: &'static str) {
 pub fn tool_installer() -> (s: &'static str) { concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json")) }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "d45701f59b99929d78a9fd1d3a3d2c0b5a6bcb8814ad64a5344e81b63ce9d561"@),
+    ensures accepted == (digest@ == "04401c193bd7fa56535d2e4c021bd0f3a01bdba7eb5e178583d38b5ac8e49acd"@),
 {
-    *digest == "d45701f59b99929d78a9fd1d3a3d2c0b5a6bcb8814ad64a5344e81b63ce9d561".to_string()
+    *digest == "04401c193bd7fa56535d2e4c021bd0f3a01bdba7eb5e178583d38b5ac8e49acd".to_string()
 }
 
 pub fn installer() -> (s: &'static str) { include_str!("install.sh") }
