@@ -126,12 +126,12 @@ pub fn selected_mise_manifest() -> (s: &'static str) {
     include_str!("../../.config/mise/conf.d/selected-chrono-harness.toml")
 }
 
-pub fn tool_installer() -> (s: &'static str) { include_str!("../install-tools.sh") }
+pub fn tool_installer() -> (s: &'static str) { concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json")) }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "d20309083de95a1459bef0ed8b56a53d092ddb85669fc006337cde2d167530af"@),
+    ensures accepted == (digest@ == "d45701f59b99929d78a9fd1d3a3d2c0b5a6bcb8814ad64a5344e81b63ce9d561"@),
 {
-    *digest == "d20309083de95a1459bef0ed8b56a53d092ddb85669fc006337cde2d167530af".to_string()
+    *digest == "d45701f59b99929d78a9fd1d3a3d2c0b5a6bcb8814ad64a5344e81b63ce9d561".to_string()
 }
 
 pub fn installer() -> (s: &'static str) { include_str!("install.sh") }
@@ -167,7 +167,7 @@ mod native {
             .collect::<String>();
         assert!(
             installer_digest_matches(&digest),
-            "install-tools.sh differs from the selected template"
+            "the launcher or its request differs from the selected host installation"
         );
     }
 
@@ -642,11 +642,12 @@ mod native {
             .keys()
             .filter_map(|name| name.strip_prefix("http:chrono-"))
             .collect();
-        let (_, rows) = tool_installer().split_once("done <<'TOOLS'\n").unwrap();
-        let (rows, _) = rows.split_once("\nTOOLS\n").unwrap();
+        let request: serde_json::Value =
+            serde_json::from_str(include_str!("../installer/request.json")).unwrap();
+        let tools = request["tools"].as_array().unwrap();
         let mut selected = BTreeSet::new();
-        for row in rows.lines() {
-            let (command, _) = row.split_once(' ').unwrap();
+        for tool in tools {
+            let command = tool["command"].as_str().unwrap();
             assert!(
                 selected.insert(command.strip_prefix("chrono-").unwrap()),
                 "{command}"
