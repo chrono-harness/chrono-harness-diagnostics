@@ -1,0 +1,25 @@
+{
+  "product": "crates/diagnostics/Cargo.toml",
+  "tests": "crates/diagnostics-tests/Cargo.toml",
+  "sources": [
+    "src/verified_error.rs",
+    "src/error.rs",
+    "src/verified_rolling.rs",
+    "src/rolling.rs",
+    "src/verified_runtime.rs",
+    "src/runtime.rs",
+    "src/trace_events.rs"
+  ],
+  "lines": {
+    "install": 5,
+    "runner": 8,
+    "scratch_owner": 11,
+    "scratch": 17,
+    "format_product": 20,
+    "format_tests": 21,
+    "build": 23,
+    "test": 24,
+    "select": 32,
+    "sources": 34
+  }
+}
