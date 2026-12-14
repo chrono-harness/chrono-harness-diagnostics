@@ -16,6 +16,8 @@ Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
 
 产品位于 [`crates/diagnostics`](../crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](../crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。 本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集六项 Verus 验证和原生测试回执，汇总作业读取原件。
 
+Linux x86_64 和 macOS arm64 各使用一份平台配置。检查从 `PATH` 解析 Git 并实际读取 Git DELTA。从 `/bin/bash` 启动原生检查，入口支持 macOS 自带的 Bash 3。Rust 工具链用于编译锁定的依赖。六个证明根使用 Verus 的 JSON 证明与依赖输出，发行配方、Rust 工具链和证明输出协议分别见下列登记。检查保留实际工具探测和子进程回执。[发行配方](../.config/mise/conf.d/chrono-harness.toml) · [Rust 工具链](../rust-toolchain.toml) · [证明输出协议](projects.json) · [组织准入决策](https://github.com/chrono-harness/chrono-harness-main/issues/277)
+
 ## 开发机检查原件
 
 本地检查使用 runner 登记的原件供单元报告、汇总和排错读取。保留期限由本仓 `.chrono-harness/retention.json` 决定，初始窗口为 24 小时。首次启用时运行 `mise run harness-setup` 初始化缺失的策略，并将该文件提交到本仓。以后由宿主管理，切换模板选项时仍可供其他生产者使用。需要长期使用的报告和原件应在窗口内复制到持久存储。维护回收已经到期且引用已释放的原件。启用前生成的未登记文件由原生产者负责。
