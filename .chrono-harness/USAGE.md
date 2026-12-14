@@ -16,7 +16,9 @@ Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
 
 产品位于 [`crates/diagnostics`](../crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](../crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。 本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集六项 Verus 验证和原生测试回执，汇总作业读取原件。
 
-Linux x86_64 和 macOS arm64 各使用一份平台配置。检查从 `PATH` 解析 Git 并实际读取 Git DELTA。从 `/bin/bash` 启动原生检查，入口支持 macOS 自带的 Bash 3。Rust 工具链用于编译锁定的依赖。六个证明根使用 Verus 的 JSON 证明与依赖输出，发行配方、Rust 工具链和证明输出协议分别见下列登记。检查保留实际工具探测和子进程回执。[发行配方](../.config/mise/conf.d/chrono-harness.toml) · [Rust 工具链](../rust-toolchain.toml) · [证明输出协议](projects.json) · [组织准入决策](https://github.com/chrono-harness/chrono-harness-main/issues/277)
+Linux x86_64 和 macOS arm64 各使用一份平台配置。检查从 `PATH` 解析 Git。开发检查拉取目标分支时需要 `git fetch --no-write-fetch-head`，该功能从 Git 2.29 提供。Git 的实际命令结果进入回执。[Git 2.29 发布说明](https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt)
+
+从 `/bin/bash` 启动原生检查，入口支持 macOS 自带的 Bash 3。Rust 工具链用于编译锁定的依赖。六个证明根使用 Verus 的 JSON 证明与依赖输出。检查保留实际工具探测和子进程回执。[发行配方](../.config/mise/conf.d/chrono-harness.toml) · [Rust 工具链](../rust-toolchain.toml) · [证明输出协议](projects.json) · [组织准入决策](https://github.com/chrono-harness/chrono-harness-main/issues/277)
 
 ## 开发机检查原件
 
