@@ -16,6 +16,10 @@ Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
 
 产品位于 [`crates/diagnostics`](../crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](../crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。 本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集六项 Verus 验证和原生测试回执，汇总作业读取原件。
 
+Linux x86_64 和 macOS arm64 各使用一份平台配置。检查从 `PATH` 解析 Git。开发检查拉取目标分支时需要 `git fetch --no-write-fetch-head`，该功能从 Git 2.29 提供。Git 的实际命令结果进入回执。[Git 2.29 发布说明](https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt)
+
+从 `/bin/bash` 启动原生检查，入口支持 macOS 自带的 Bash 3。Rust 工具链用于编译锁定的依赖。六个证明根使用 Verus 的 JSON 证明与依赖输出。检查保留实际工具探测和子进程回执。[发行配方](../.config/mise/conf.d/chrono-harness.toml) · [Rust 工具链](../rust-toolchain.toml) · [证明输出协议](projects.json) · [组织准入决策](https://github.com/chrono-harness/chrono-harness-main/issues/277)
+
 ## 开发机检查原件
 
 本地检查使用 runner 登记的原件供单元报告、汇总和排错读取。保留期限由本仓 `.chrono-harness/retention.json` 决定，初始窗口为 24 小时。首次启用时运行 `mise run harness-setup` 初始化缺失的策略，并将该文件提交到本仓。以后由宿主管理，切换模板选项时仍可供其他生产者使用。需要长期使用的报告和原件应在窗口内复制到持久存储。维护回收已经到期且引用已释放的原件。启用前生成的未登记文件由原生产者负责。
@@ -28,7 +32,7 @@ Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
 
 运行 `mise run harness-maintain-checks` 可执行一轮本仓已选的维护。宿主已将此命令接入事件维护服务时，业务事件唤醒服务，由持有协调者独占租约的进程调用它。模板只生成这条命令。保留期届满且读者已释放的产物，由下一次成功处理该目录的维护轮次回收。长期没有事件或显式维护时，已到期的产物会继续占用磁盘。
 
-本仓的 `./check.sh` 从 `.chrono-harness/ci/seeds/` 选择 Host Bootstrap v0.1.29，在 Linux x86_64 和 macOS arm64 调用 `component-check-v1`。产品与测试 manifest、原生库的七项来源和诊断行号登记在 `.chrono-harness/ci/native-check.json`。无参数时先安装 CI 工具，再运行 `chrono-harness check`。
+本仓的 `./check.sh` 在 Linux x86_64 和 macOS arm64 上运行。无参数时先安装登记的检查工具，再以调用方的 `PATH` 运行 `chrono-harness check`。带原生检查参数时从 `.chrono-harness/ci/seeds/` 选择 Host Bootstrap v0.1.29 并调用 `component-check-v1`。产品与测试 manifest、原生库的七项来源和诊断行号登记在 `.chrono-harness/ci/native-check.json`。
 
 原生检查入口用 `chrono-host-bootstrap native-scratch run PROGRAM [ARG ...]` 启动编译或测试。子程序从 `CHRONO_NATIVE_SCRATCH` 取得本次专用目录。成功且读者退出后即可回收；失败或中断的目录保留 86400 秒，仍持租约时继续保全。需要留存的诊断应在窗口内转存并核对摘要。 本仓现有的 `mise run harness-maintain-checks` 同时执行报告和编译目录的维护。
 

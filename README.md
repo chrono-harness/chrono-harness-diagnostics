@@ -2,7 +2,7 @@
 
 Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
 
-运行 `VERUS=/path/to/verus ./check.sh` 构建并测试此库，执行生产和测试中的全部 Verus 证明。工具版本见 `rust-toolchain.toml` 与检查脚本。原生检查使用 `target/native-checks/` 内的专属目录。成功且读者退出后释放；失败和中断的原件在 24 小时窗口内可转存。主检出的 `harness-maintain-checks` 在窗口到期并取得目录租约后回收。显式设置 `CARGO_TARGET_DIR` 可复用调用方负责保留和回收的 Cargo 缓存。Cargo 使用方可按仓库 URL 和固定提交引用 `chrono-diagnostics`。
+运行 `mise exec -- ./check.sh` 检查此库。原生检查使用 `target/native-checks/` 内的专属目录。成功且读者退出后释放。失败和中断的原件在 24 小时窗口内可转存。主检出的 `harness-maintain-checks` 在窗口到期并取得目录租约后回收。显式设置 `CARGO_TARGET_DIR` 可复用调用方负责保留和回收的 Cargo 缓存。Cargo 使用方可按仓库 URL 和固定提交引用 `chrono-diagnostics`。[检查工具与证明要求](.chrono-harness/USAGE.md#本仓验证)
 
 本仓在 FILEMAP 启用了新增文件分类。新增文件与改动到的未分类逻辑需要登记实际证明根，纯资料登记为 data。未改动的旧逻辑可保留未知。
 
