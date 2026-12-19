@@ -52,6 +52,19 @@ fn publish(
 }
 
 #[cfg(not(verus_keep_ghost))]
+fn message(english: &'static str, chinese: &'static str) -> &'static str {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(|key| std::env::var(key).ok())
+        .find(|value| !value.is_empty());
+    match locale.as_deref() {
+        Some("zh" | "zh-CN") => chinese,
+        Some(value) if value.starts_with("zh_CN") => chinese,
+        _ => english,
+    }
+}
+
+#[cfg(not(verus_keep_ghost))]
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let result = match arguments.as_slice() {
@@ -65,7 +78,11 @@ fn main() -> ExitCode {
             );
             let Some(((producer, operation), pid)) = parameters else {
                 eprintln!(
-                    "cli-events-v1 requires a UTF-8 producer and operation, and a positive PID"
+                    "{}",
+                    message(
+                        "cli-events-v1 requires a UTF-8 producer and operation, and a positive PID",
+                        "cli-events-v1 的生产者和操作名须采用 UTF-8，PID 须为正整数",
+                    )
                 );
                 return ExitCode::from(2);
             };
@@ -82,7 +99,13 @@ fn main() -> ExitCode {
         }
         [command, root, producer] if command == "trace-events-v1" => {
             let Some(producer) = producer.to_str() else {
-                eprintln!("trace-events-v1 requires a UTF-8 producer");
+                eprintln!(
+                    "{}",
+                    message(
+                        "trace-events-v1 requires a UTF-8 producer",
+                        "trace-events-v1 的生产者名称须采用 UTF-8",
+                    )
+                );
                 return ExitCode::from(2);
             };
             let policy = if root == "--sink-only" {
@@ -116,13 +139,20 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: chrono-diagnostics expire-logs-v1 ROOT | trace-events-v1 ROOT|--sink-only PRODUCER | cli-events-v1 ROOT PRODUCER OPERATION PID"
+                "{} chrono-diagnostics expire-logs-v1 ROOT | trace-events-v1 ROOT|--sink-only PRODUCER | cli-events-v1 ROOT PRODUCER OPERATION PID",
+                message("usage:", "用法：")
             );
             return ExitCode::from(2);
         }
     };
     let result = result.inspect_err(|error| {
-        eprintln!("cannot publish diagnostic command output: {error}");
+        eprintln!(
+            "{}: {error}",
+            message(
+                "cannot publish diagnostic command output",
+                "无法写出诊断命令的结果"
+            )
+        );
     });
     ExitCode::from(output_exit(result))
 }

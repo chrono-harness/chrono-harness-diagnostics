@@ -1,0 +1,150 @@
+{
+  "schema": 2,
+  "repository": "chrono-harness/chrono-harness-diagnostics",
+  "requirements": [
+    {
+      "id": "diagnostics/cross-process-cause",
+      "title": "跨进程展开嵌套根因",
+      "behavior": "包装层和报告传输保留各层错误节点、原生信息和进程回执，消费方可从顶层错误展开完整 source 链。",
+      "acceptance": [
+        "让底层操作失败并经两层包装跨进程传递，可核对每层 type、code、message、context 和根因原件。"
+      ],
+      "requires": [
+        "diagnostics/producer-error-acceptance",
+        "diagnostics/trace-stream-read-error"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7163397642"
+      ]
+    },
+    {
+      "id": "diagnostics/failure-and-sinks",
+      "title": "保留错误值并完成已配置的日志输出",
+      "behavior": "Failure 的同源 Verus 实现初始化 owned 字段、设置原因及按序追加关联错误。RuntimeSink 写文件失败后继续尝试已登记的 stderr，仅 stderr 写成功才刷新，双重失败交给错误所有者组合。",
+      "acceptance": [
+        "核对完整原节点、原值、已有关联顺序及 cause，并用独立预期覆盖更新后的实际结果。",
+        "对文件、stderr 写入及独立 flush 分别触发失败，核实双错可读，独立 flush 在文件首错后停止。"
+      ],
+      "requires": []
+    },
+    {
+      "id": "diagnostics/machine-output-separation",
+      "title": "隔离协议输出与运行诊断",
+      "behavior": "程序输出诊断、警告、进度或错误时，按日志协议记录生产者和实际操作上下文。判官的机器 stdout、普通命令结果及子进程原输出各走登记出口。",
+      "acceptance": [
+        "触发一次带诊断的请求，stdout 仍能解析为单个预期协议文档；另可读取匹配上下文的结构化日志和原输出。"
+      ],
+      "requires": [
+        "diagnostics/producer-error-acceptance",
+        "diagnostics/trace-stream-read-error"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7163397642"
+      ]
+    },
+    {
+      "id": "diagnostics/producer-error-acceptance",
+      "title": "核实实际日志生产者的跨进程错误",
+      "behavior": "已采用日志的程序在恢复成功、处理再次失败和跨进程传播时提供消费方可展开的真实错误链及处理回执。",
+      "acceptance": [
+        "在实际使用入口分别制造这三类情形，逐层比对根因、相关错误、退出结果和原件引用。"
+      ],
+      "requires": [
+        "diagnostics/trace-stream-read-error",
+        "diagnostics/structured-logging",
+        "diagnostics/typed-error-chain",
+        "runner/counterexample-coverage"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11"
+      ]
+    },
+    {
+      "id": "diagnostics/recovered-error",
+      "title": "成功恢复后保留原始失败",
+      "behavior": "重试、降级或恢复成功时仍记录首次失败以及每一项处理动作，最终成功只反映已真实完成的操作。",
+      "acceptance": [
+        "一次失败后成功的任务同时提供原始错误、分次回执和最终成功结果。"
+      ],
+      "requires": [
+        "diagnostics/producer-error-acceptance"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-cache/actions/runs/45370026291",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7130719478"
+      ]
+    },
+    {
+      "id": "diagnostics/rolling-file-limits",
+      "title": "按完整日志记录和严格上限轮转",
+      "behavior": "RollingFile 校验正容量、正份数与单条记录长度。写入前比较当前长度与记录长度的数学和是否严格超过上限，使用无 u64 溢出或下溢的同源 Verus 实现。",
+      "acceptance": [
+        "刚好写满继续写入当前文件，超过一字节时先轮转，单条超限明确失败。",
+        "用独立 Verus 预期和实际行为验证零值、边界值及 u64 极值附近的长度比较。"
+      ],
+      "requires": []
+    },
+    {
+      "id": "diagnostics/secondary-failure",
+      "title": "同时保留业务错误及后续处理错误",
+      "behavior": "捕获业务错误后，清理、日志或报告发布再次失败时，将新的失败记录为关联错误并保留首先发生的异常。",
+      "acceptance": [
+        "同时触发业务失败与发布失败，两条异常均可展开；尚未写成的报告不能被返回为可读证据。"
+      ],
+      "requires": [
+        "diagnostics/producer-error-acceptance",
+        "diagnostics/trace-stream-read-error"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10",
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/11#issuecomment-7163397642"
+      ]
+    },
+    {
+      "id": "diagnostics/structured-logging",
+      "title": "为诊断和进度提供结构化运行日志",
+      "behavior": "Rust 通过 tracing 事件和 span，其他语言通过标准日志接口，将事件交给宿主登记的格式、级别和输出目的地。机器格式为 UTF-8 JSON Lines，每行一个 chrono-log/v1，携带真实 UTC RFC3339 时间、级别、生产者、事件、消息、上下文、字段及适用的错误链。",
+      "acceptance": [
+        "启用文件日志后，正常命令在登记位置留下开始与返回记录。默认 info，stderr 与机器 stdout 分离，子进程原始输出可逐字节核对。",
+        "日志按登记字节和份数在文件锁内滚动，份数含当前文件；单条超限、别名、异常成员和 IO 错误明确失败。",
+        "初始化失败输出应急结构化错误并阻止启动；运行中写日志失败保留原业务结果与日志失败，最终非零。"
+      ],
+      "details": "进度、降级和未完成分别按实际级别发布。上下文随请求、异步工作和子进程传播。滚动日志用于运行观察，有保存义务的原始进程证据由其所有者单独保管。",
+      "requires": []
+    },
+    {
+      "id": "diagnostics/trace-stream-read-error",
+      "title": "保留跟踪事件流的原始读取失败",
+      "behavior": "trace-events 会话断流时以带类型的读取错误报告异常，保留底层 IO 原因和会话上下文。",
+      "acceptance": [
+        "输入流在事件中途失败，调用方可从返回值定位原读取异常，并识别尚未读完的会话。"
+      ],
+      "requires": [
+        "diagnostics/structured-logging",
+        "diagnostics/typed-error-chain",
+        "runner/counterexample-coverage"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-diagnostics/issues/10"
+      ]
+    },
+    {
+      "id": "diagnostics/typed-error-chain",
+      "title": "跨进程传递完整原始错误链",
+      "behavior": "各层保留带类型的原错误为 source，按需补充当前操作、输入和稳定错误码。跨进程或报告边界用 chrono-error/v1 保存 type、code、message、context、source、原生码和可得的栈。捕获、恢复、降级和重试都记录原错误、动作及实际结果。",
+      "acceptance": [
+        "对失败子进程可从顶层展开原 argv、退出或 signal、stdout 和 stderr 原字节或可核实的引用，以及超时或截断观察。",
+        "原业务失败同时遇到清理或发布失败时，两个错误各自保留类型、上下文与关系；缺失引用明确为证据不足。"
+      ],
+      "details": "直接领域拒绝允许 source 为 null。对开放输入按类型和语义不变量处理，保留未知输入。图中的 finding.causes 表示依赖边。缓存恢复等消费者保留原 restore 的实际结果、恢复 intent、逐项处置及后续构建结果。",
+      "requires": []
+    }
+  ],
+  "deliveries": []
+}
