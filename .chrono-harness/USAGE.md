@@ -1,47 +1,47 @@
-# chrono-harness-diagnostics 使用说明
+# Develop chrono-harness-diagnostics
 
-组件的用途、开发仓库和示例见 [Chrono Harness 用户与开发者入口](https://github.com/chrono-harness/chrono-harness-main)。
+[简体中文](USAGE.zh-CN.md) · [Product guide](../README.md) · [Contributor guide](../CLAUDE.md) · [Project directory](https://github.com/chrono-harness/chrono-harness-main)
 
-Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
+Use `dev` for development and pull requests. Stable versions ship from `main`.
 
-开发分支为 `dev`。日常 PR 合入开发分支，正式版从 `main` 发布。
+## Install the tools
 
-首次检出运行 `mise trust` 和 `mise run harness-setup`。本仓默认安装策略为 `pinned`。固定配方读取 [.config/mise/conf.d/chrono-harness.toml](../.config/mise/conf.d/chrono-harness.toml)。模板答案 `tool_versions` 可以为每个工具选择 stable、preview 或精确标签。临时运行 `CHRONO_TOOL_CHANNEL=preview mise run harness-setup` 会为已选组织工具安装各自最新测试版，也可以把 `preview` 换成 `stable` 或精确的 `v` 标签。再次运行普通安装即可恢复本仓选择。本仓的专用 CI 通过 .chrono-harness/ci/install.sh 安装登记的检查工具。各分支、标签和 detached HEAD 使用相同规则。
+From the checkout root, trust this configuration once. At the start of a task, run setup and reread [AGENTS.md](../AGENTS.md) or [CLAUDE.md](../CLAUDE.md) after it succeeds. Setup refreshes the managed English instructions.
 
-开始任务时运行 `mise run harness-setup` 刷新根指南，成功后重新阅读本仓的 `AGENTS.md` 或 `CLAUDE.md`。完整规则和本仓开发步骤见根 [CLAUDE.md](../CLAUDE.md)。
+```sh
+mise trust
+mise run harness-setup
+```
 
-用 `mise exec -- chrono-pr pr-reminders` 查看本地提醒，再运行 `mise exec -- chrono-pr pr-status --pr NUMBER --head-sha SHA` 查询 GitHub。
+The default `pinned` policy reads the [mise recipe](../.config/mise/conf.d/chrono-harness.toml). In [template answers](template-answers.yml), `tool_versions` selects `stable`, `preview` or an exact tag per tool. To try each selected organization tool's latest preview, run `CHRONO_TOOL_CHANNEL=preview mise run harness-setup`. Substitute `stable` or an exact `v` tag as needed. Restore the repository selection with ordinary setup. The same rules apply on branches, tags and detached HEAD. Dedicated CI uses [install.sh](ci/install.sh) for registered check tools.
 
-## 本仓验证
+<a id="本仓验证"></a>
+## Verify a change
 
-产品位于 [`crates/diagnostics`](../crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](../crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。 本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集六项 Verus 验证和原生测试回执，汇总作业读取原件。
+From the repository root run `mise exec -- ./check.sh`. See the [product](../crates/diagnostics) and [native tests](../crates/diagnostics-tests).
 
-Linux x86_64 和 macOS arm64 各使用一份平台配置。检查从 `PATH` 解析 Git。开发检查拉取目标分支时需要 `git fetch --no-write-fetch-head`，该功能从 Git 2.29 提供。Git 的实际命令结果进入回执。[Git 2.29 发布说明](https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt)
+Local and GitHub checks share a Git delta, proof roots and native test registrations. Units collect six Verus results and native test receipts. The aggregate job reads the originals. Linux x86_64 and macOS arm64 use separate configurations. Git comes from `PATH`. Fetching the target branch requires `git fetch --no-write-fetch-head`, available since [Git 2.29](https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt). Receipts record actual command results.
 
-从 `/bin/bash` 启动原生检查，入口支持 macOS 自带的 Bash 3。Rust 工具链用于编译锁定的依赖。六个证明根使用 Verus 的 JSON 证明与依赖输出。检查保留实际工具探测和子进程回执。[发行配方](../.config/mise/conf.d/chrono-harness.toml) · [Rust 工具链](../rust-toolchain.toml) · [证明输出协议](projects.json) · [组织准入决策](https://github.com/chrono-harness/chrono-harness-main/issues/277)
+The no-argument entry installs registered tools and runs `chrono-harness check` with the caller's `PATH`. Native arguments select Host Bootstrap v0.1.29 from [ci/seeds](ci/seeds) for `component-check-v1`. [Native registration](ci/native-check.json) identifies product and test manifests, seven native library sources and diagnostic line numbers. The native entry uses `/bin/bash` and supports macOS Bash 3. The [Rust toolchain](../rust-toolchain.toml) compiles locked dependencies. All six roots use Verus JSON proof and dependency outputs. Checks preserve tool probes and child receipts. See [proof registration](projects.json) and [tool admission](https://github.com/chrono-harness/chrono-harness-main/issues/277).
 
-## 开发机检查原件
+<a id="开发机检查原件"></a>
+## Local check evidence
 
-本地检查使用 runner 登记的原件供单元报告、汇总和排错读取。保留期限由本仓 `.chrono-harness/retention.json` 决定，初始窗口为 24 小时。首次启用时运行 `mise run harness-setup` 初始化缺失的策略，并将该文件提交到本仓。以后由宿主管理，切换模板选项时仍可供其他生产者使用。需要长期使用的报告和原件应在窗口内复制到持久存储。维护回收已经到期且引用已释放的原件。启用前生成的未登记文件由原生产者负责。
+[Retention policy](retention.json) starts with a 24-hour window for the originals that unit reports, aggregation and debugging consume. On first adoption, setup initializes missing policy. Commit the file. The host then owns it, including across changes in template options. Earlier unregistered files remain with their producer.
 
-本仓选择下列成功的本地完整检查报告。到期后，runner 会核对读者和交接义务，再释放报告的固定路径和引用。
+Copy needed reports and originals to durable storage within the window and verify digests. For successful full checks Runner releases the fixed slot `.chrono-harness/state/collection/check.json` and references after expiry once readers and handoffs permit it.
 
-- `.chrono-harness/state/collection/check.json`
+The native entry starts builds and tests through `chrono-host-bootstrap native-scratch run PROGRAM [ARG ...]`. Each child uses its own `CHRONO_NATIVE_SCRATCH`. Successful runs can release it once readers exit. Failed or interrupted runs keep it for 86400 seconds and active leases continue protecting it.
 
+Run `mise run harness-maintain-checks` for one maintenance pass over both reports and build directories. If the host connects this command to event maintenance, the coordinator lease holder invokes it on a business event. The template supplies the command only. Reclamation requires a successful pass after expiry and reader release. Without events or manual maintenance, expired items can still occupy disk.
 
+## Check a pull request
 
-运行 `mise run harness-maintain-checks` 可执行一轮本仓已选的维护。宿主已将此命令接入事件维护服务时，业务事件唤醒服务，由持有协调者独占租约的进程调用它。模板只生成这条命令。保留期届满且读者已释放的产物，由下一次成功处理该目录的维护轮次回收。长期没有事件或显式维护时，已到期的产物会继续占用磁盘。
+Run `mise exec -- chrono-pr pr-reminders` for local reminders. Query GitHub with `mise exec -- chrono-pr pr-status --pr NUMBER --head-sha SHA` using the PR number and full head commit.
 
-本仓的 `./check.sh` 在 Linux x86_64 和 macOS arm64 上运行。无参数时先安装登记的检查工具，再以调用方的 `PATH` 运行 `chrono-harness check`。带原生检查参数时从 `.chrono-harness/ci/seeds/` 选择 Host Bootstrap v0.1.29 并调用 `component-check-v1`。产品与测试 manifest、原生库的七项来源和诊断行号登记在 `.chrono-harness/ci/native-check.json`。
+## Change the template language
 
-原生检查入口用 `chrono-host-bootstrap native-scratch run PROGRAM [ARG ...]` 启动编译或测试。子程序从 `CHRONO_NATIVE_SCRATCH` 取得本次专用目录。成功且读者退出后即可回收；失败或中断的目录保留 86400 秒，仍持租约时继续保全。需要留存的诊断应在窗口内转存并核对摘要。 本仓现有的 `mise run harness-maintain-checks` 同时执行报告和编译目录的维护。
-
-用 `mise exec -- chrono-pr pr-reminders` 查看本地提醒，再运行 `mise exec -- chrono-pr pr-status --pr NUMBER --head-sha SHA` 查询 GitHub。
-
-
-
-
-要切换项目语言，在干净的工作区运行以下命令选择英文或简体中文。将生成文件和答案一起提交。
+Select English or Simplified Chinese in a clean checkout. Commit generated files together with the answers.
 
 ```sh
 uvx --from copier==9.19.1 copier update --vcs-ref :current: --answers-file .chrono-harness/template-answers.yml --skip-answered --ask language

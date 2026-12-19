@@ -4,10 +4,10 @@
   "requirements": [
     {
       "id": "diagnostics/cross-process-cause",
-      "title": "跨进程展开嵌套根因",
-      "behavior": "包装层和报告传输保留各层错误节点、原生信息和进程回执，消费方可从顶层错误展开完整 source 链。",
+      "title": "Trace nested causes across processes",
+      "behavior": "Wrappers and report transport preserve every error node, native detail and process receipt. Consumers can follow the entire source chain from the top-level error.",
       "acceptance": [
-        "让底层操作失败并经两层包装跨进程传递，可核对每层 type、code、message、context 和根因原件。"
+        "Fail a low-level operation, wrap it twice and send it across a process boundary. Check type, code, message and context at each layer and inspect the original root cause."
       ],
       "requires": [
         "diagnostics/producer-error-acceptance",
@@ -21,20 +21,20 @@
     },
     {
       "id": "diagnostics/failure-and-sinks",
-      "title": "保留错误值并完成已配置的日志输出",
-      "behavior": "Failure 的同源 Verus 实现初始化 owned 字段、设置原因及按序追加关联错误。RuntimeSink 写文件失败后继续尝试已登记的 stderr，仅 stderr 写成功才刷新，双重失败交给错误所有者组合。",
+      "title": "Preserve error values and complete configured log writes",
+      "behavior": "The same Verus implementation initializes the owned fields of Failure, sets the cause and appends related errors in order. If the file write fails, RuntimeSink still tries configured stderr. It flushes stderr only after a successful write and hands both failures to the error owner for composition.",
       "acceptance": [
-        "核对完整原节点、原值、已有关联顺序及 cause，并用独立预期覆盖更新后的实际结果。",
-        "对文件、stderr 写入及独立 flush 分别触发失败，核实双错可读，独立 flush 在文件首错后停止。"
+        "Check the complete original node, values, order of existing related errors and cause. Compare actual updates with independent expectations.",
+        "Fail file writes, stderr writes and standalone flushes separately. Check that both errors remain readable and a standalone flush stops at the first file error."
       ],
       "requires": []
     },
     {
       "id": "diagnostics/machine-output-separation",
-      "title": "隔离协议输出与运行诊断",
-      "behavior": "程序输出诊断、警告、进度或错误时，按日志协议记录生产者和实际操作上下文。判官的机器 stdout、普通命令结果及子进程原输出各走登记出口。",
+      "title": "Keep protocol output separate from runtime diagnostics",
+      "behavior": "Log diagnostics, warnings, progress and errors with the producer and actual operation context. Route judge protocol stdout, ordinary command results and original child output to their registered destinations.",
       "acceptance": [
-        "触发一次带诊断的请求，stdout 仍能解析为单个预期协议文档；另可读取匹配上下文的结构化日志和原输出。"
+        "Trigger a request with diagnostics. Parse stdout as one expected protocol document and read both the structured log with matching context and the original output separately."
       ],
       "requires": [
         "diagnostics/producer-error-acceptance",
@@ -48,10 +48,10 @@
     },
     {
       "id": "diagnostics/producer-error-acceptance",
-      "title": "核实实际日志生产者的跨进程错误",
-      "behavior": "已采用日志的程序在恢复成功、处理再次失败和跨进程传播时提供消费方可展开的真实错误链及处理回执。",
+      "title": "Verify cross-process errors from actual log producers",
+      "behavior": "Programs that use logging provide a traversable chain of real errors and receipts for handling them after successful recovery, another failure during handling or propagation across processes.",
       "acceptance": [
-        "在实际使用入口分别制造这三类情形，逐层比对根因、相关错误、退出结果和原件引用。"
+        "Trigger each of these three cases through the actual entry point. Compare the root cause, related errors, exit results and original references at every layer."
       ],
       "requires": [
         "diagnostics/trace-stream-read-error",
@@ -65,10 +65,10 @@
     },
     {
       "id": "diagnostics/recovered-error",
-      "title": "成功恢复后保留原始失败",
-      "behavior": "重试、降级或恢复成功时仍记录首次失败以及每一项处理动作，最终成功只反映已真实完成的操作。",
+      "title": "Retain the first failure after successful recovery",
+      "behavior": "Record the first failure and each action even when a retry, fallback or recovery succeeds. Report final success only for operations that actually completed.",
       "acceptance": [
-        "一次失败后成功的任务同时提供原始错误、分次回执和最终成功结果。"
+        "A task that succeeds after failing once provides the original error, a receipt for each attempt and the final success result."
       ],
       "requires": [
         "diagnostics/producer-error-acceptance"
@@ -81,20 +81,20 @@
     },
     {
       "id": "diagnostics/rolling-file-limits",
-      "title": "按完整日志记录和严格上限轮转",
-      "behavior": "RollingFile 校验正容量、正份数与单条记录长度。写入前比较当前长度与记录长度的数学和是否严格超过上限，使用无 u64 溢出或下溢的同源 Verus 实现。",
+      "title": "Rotate whole log records at strict limits",
+      "behavior": "RollingFile validates positive capacity, a positive file count and the length of each record. Before writing, the shared Verus implementation checks whether the mathematical sum of the current and incoming lengths strictly exceeds the limit without u64 overflow or underflow.",
       "acceptance": [
-        "刚好写满继续写入当前文件，超过一字节时先轮转，单条超限明确失败。",
-        "用独立 Verus 预期和实际行为验证零值、边界值及 u64 极值附近的长度比较。"
+        "Write an exact fit to the current file. Rotate first if the total exceeds capacity by one byte. Reject an oversized record explicitly.",
+        "Use independent Verus expectations and observed behavior to check comparisons at zero, the boundaries and near the limits of u64."
       ],
       "requires": []
     },
     {
       "id": "diagnostics/secondary-failure",
-      "title": "同时保留业务错误及后续处理错误",
-      "behavior": "捕获业务错误后，清理、日志或报告发布再次失败时，将新的失败记录为关联错误并保留首先发生的异常。",
+      "title": "Preserve both the operation failure and subsequent handling failures",
+      "behavior": "If cleanup, logging or report publication fails after an operation error, retain the first exception and record the new failure as related.",
       "acceptance": [
-        "同时触发业务失败与发布失败，两条异常均可展开；尚未写成的报告不能被返回为可读证据。"
+        "Trigger failures in both the operation and publication. Inspect both exceptions and verify that an unwritten report is never offered as readable evidence."
       ],
       "requires": [
         "diagnostics/producer-error-acceptance",
@@ -108,22 +108,22 @@
     },
     {
       "id": "diagnostics/structured-logging",
-      "title": "为诊断和进度提供结构化运行日志",
-      "behavior": "Rust 通过 tracing 事件和 span，其他语言通过标准日志接口，将事件交给宿主登记的格式、级别和输出目的地。机器格式为 UTF-8 JSON Lines，每行一个 chrono-log/v1，携带真实 UTC RFC3339 时间、级别、生产者、事件、消息、上下文、字段及适用的错误链。",
+      "title": "Provide structured runtime logs for diagnostics and progress",
+      "behavior": "Rust sends tracing events and spans, and other languages use standard logging interfaces. Apply the host's registered format, levels and destinations. Machine logs use UTF-8 JSON Lines with one chrono-log/v1 record per line containing the actual UTC RFC3339 timestamp, level, producer, event, message, context, fields and any applicable error chain.",
       "acceptance": [
-        "启用文件日志后，正常命令在登记位置留下开始与返回记录。默认 info，stderr 与机器 stdout 分离，子进程原始输出可逐字节核对。",
-        "日志按登记字节和份数在文件锁内滚动，份数含当前文件；单条超限、别名、异常成员和 IO 错误明确失败。",
-        "初始化失败输出应急结构化错误并阻止启动；运行中写日志失败保留原业务结果与日志失败，最终非零。"
+        "With file logging enabled, a normal command leaves start and return records at the registered location. The default level is info. Keep stderr separate from machine stdout and allow byte-for-byte comparison of original child output.",
+        "Rotate logs under a file lock at the registered byte and file limits, including the current file in the count. Explicitly fail on oversized records, aliases, unexpected members and IO errors.",
+        "On initialization failure, emit an emergency structured error and prevent startup. On a runtime logging failure, retain the original operation result and logging failure and exit nonzero."
       ],
-      "details": "进度、降级和未完成分别按实际级别发布。上下文随请求、异步工作和子进程传播。滚动日志用于运行观察，有保存义务的原始进程证据由其所有者单独保管。",
+      "details": "Publish progress, fallback and incomplete work at their actual levels. Propagate context across requests, asynchronous work and child processes. Rolling logs support runtime observation. Owners separately retain original process evidence subject to retention obligations.",
       "requires": []
     },
     {
       "id": "diagnostics/trace-stream-read-error",
-      "title": "保留跟踪事件流的原始读取失败",
-      "behavior": "trace-events 会话断流时以带类型的读取错误报告异常，保留底层 IO 原因和会话上下文。",
+      "title": "Preserve the original trace stream read failure",
+      "behavior": "If a trace-events session loses its stream, report a typed read error with the underlying IO cause and session context.",
       "acceptance": [
-        "输入流在事件中途失败，调用方可从返回值定位原读取异常，并识别尚未读完的会话。"
+        "Interrupt input in the middle of an event. The caller can locate the original read failure and identify the incomplete session from the result."
       ],
       "requires": [
         "diagnostics/structured-logging",
@@ -136,13 +136,13 @@
     },
     {
       "id": "diagnostics/typed-error-chain",
-      "title": "跨进程传递完整原始错误链",
-      "behavior": "各层保留带类型的原错误为 source，按需补充当前操作、输入和稳定错误码。跨进程或报告边界用 chrono-error/v1 保存 type、code、message、context、source、原生码和可得的栈。捕获、恢复、降级和重试都记录原错误、动作及实际结果。",
+      "title": "Carry the full original error chain across processes",
+      "behavior": "Each layer keeps the original typed error as source and adds the current operation, inputs and stable error code as needed. Across process or report boundaries, chrono-error/v1 preserves type, code, message, context, source, native code and any available stack. Capture, recovery, fallback and retry each record the original error, action and actual outcome.",
       "acceptance": [
-        "对失败子进程可从顶层展开原 argv、退出或 signal、stdout 和 stderr 原字节或可核实的引用，以及超时或截断观察。",
-        "原业务失败同时遇到清理或发布失败时，两个错误各自保留类型、上下文与关系；缺失引用明确为证据不足。"
+        "For a failed child, follow the top-level error to the original argv, exit or signal, raw stdout and stderr or verifiable references, and observations of timeout or truncation.",
+        "When cleanup or publication also fails, retain the type, context and relationship of both errors. Report missing references as insufficient evidence."
       ],
-      "details": "直接领域拒绝允许 source 为 null。对开放输入按类型和语义不变量处理，保留未知输入。图中的 finding.causes 表示依赖边。缓存恢复等消费者保留原 restore 的实际结果、恢复 intent、逐项处置及后续构建结果。",
+      "details": "A direct domain rejection may have a null source. Handle open inputs by type and semantic invariants and retain unknown inputs. In the graph, finding.causes denotes dependency edges. Consumers such as cache recovery retain the actual restore result, recovery intent, individual actions and subsequent build result.",
       "requires": []
     }
   ],

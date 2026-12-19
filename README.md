@@ -1,37 +1,66 @@
 # chrono-diagnostics
 
-Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
+[简体中文](README.zh-CN.md) · [Contributor guide](CLAUDE.md) · [Setup and checks](.chrono-harness/USAGE.md) · [Product requirements](spec/catalog.json)
 
-运行 `mise exec -- ./check.sh` 检查此库。原生检查使用 `target/native-checks/` 内的专属目录。成功且读者退出后释放。失败和中断的原件在 24 小时窗口内可转存。主检出的 `harness-maintain-checks` 在窗口到期并取得目录租约后回收。显式设置 `CARGO_TARGET_DIR` 可复用调用方负责保留和回收的 Cargo 缓存。Cargo 使用方可按仓库 URL 和固定提交引用 `chrono-diagnostics`。[检查工具与证明要求](.chrono-harness/USAGE.md#本仓验证)
+Use the Rust library to preserve typed error chains and record runtime events. The command connects other programs to a host's logging policy and expires old logs by creation time.
 
-本仓在 FILEMAP 启用了新增文件分类。新增文件与改动到的未分类逻辑需要登记实际证明根，纯资料登记为 data。未改动的旧逻辑可保留未知。
+## Get started
 
-## 回收到期日志
+Download the binary for your platform from [Releases](https://github.com/chrono-harness/chrono-harness-diagnostics/releases). Verify it against `SHA256SUMS` from the same release, install it outside the worktree and run `chrono-diagnostics --version`. Cargo consumers can pin the `chrono-diagnostics` package by repository URL and full commit.
 
-从本仓 Release 下载当前平台的 `chrono-diagnostics`，按同一 Release 的 `SHA256SUMS` 校验后安装到工作树外。宿主可运行 `chrono-diagnostics expire-logs-v1 ROOT` 回收该检出的到期日志，程序读取现有 `.chrono-harness/logging.json`。没有时间保留策略时，stdout 为 JSON `null`；否则返回 `removed`、`legacy`、`busy` 和 `errors`。成功或写入者正持锁时退出 0，单项删除失败时退出 1 并保留完整 JSON。配置、读取或结果发布失败时退出 2，诊断写入 stderr。
+Use the host checkout root for `ROOT`, the actual event source for `PRODUCER` and the operation name for `OPERATION`. Keep protocol stdout separate from your program's own output.
 
-## 记录独立命令的运行日志
+Usage and argument diagnostics use the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`. Use `zh`, `zh-CN` or `zh_CN.UTF-8` for Chinese. Other settings default to English. Native errors and protocol values retain their original form.
 
-启用日志的命令可以调用 `chrono-diagnostics cli-events-v1 ROOT PRODUCER OPERATION PID`。传入实际业务进程的 PID。读取标准输出的一行 `{"ready":true}` 后开始工作。业务可向其标准输入写入 `{"diagnostic":"原始错误"}`，最后写入 `{"exit_code":N}` 并等待子进程结束。每条消息都是单个 JSON 对象。业务的标准输出由业务命令直接交给使用方。日志使用宿主的级别、目录、滚动和过期策略。成功发布日志时返回业务退出码，输入损坏、缺少终态或日志发布失败时返回 2。 同一个会话也接受 `{"event":EVENT}`，用于记录业务进程实际发出的 tracing-tunnel 0.1 事件与 span。原生参数解码失败时可发送 `{"invalid_argument":{"argv_index":N,"bytes":[...]}}`，将原字节及位置发到宿主日志和 stderr，随后报告退出码 2。
+<a id="回收到期日志"></a>
+## Expire old logs
 
-## 接收宿主的结构化日志
+Run `chrono-diagnostics expire-logs-v1 ROOT` to remove eligible files under the existing [host policy](crates/diagnostics/src/runtime.rs) in `.chrono-harness/logging.json`. Without time-based retention, stdout is JSON `null`. Otherwise inspect `removed`, `legacy`, `busy` and `errors`.
 
-`chrono-diagnostics trace-events-v1 ROOT PRODUCER` 将调用方的 tracing 事件写入其显式日志流，并采用 ROOT 的日志级别、滚动和过期策略。通信使用 UTF-8 JSON，每行一条。就绪后 stdout 返回 `"ready"`。调用方向 stdin 发送 `{"event":EVENT}`，EVENT 使用 tracing-tunnel 0.1 的格式。每条事件处理完毕返回 `"accepted"`。发送 `"finish"` 后接收 `{"finished":[...]}`，等待进程退出。成功返回空数组和退出码 0，配置、协议或日志失败返回结构化错误记录和退出码 2。
+| Exit | Result and next step |
+| --- | --- |
+| 0 | Success or a writer holds the lock. If busy, leave files in place and wait for the writer to finish. |
+| 1 | At least one deletion failed. Keep the full JSON, check the path and cause in `errors`, and account for removals before fixing the failure. |
+| 2 | Configuration, reading or result publication failed. Read stderr. If publication failed, inspect actual file state before retrying. |
 
-处理事件及结束时，stdout 上的 `{"write":"..."}` 或 `"flush"` 要求调用方写入或刷新它选择的日志流。完成操作后立即回传 `"ok"`，发生错误时回传 `{"error":{"native_code":28,"kind":"StorageFull","custom_source":false,"message":"..."}}`。没有系统错误码时填 null。日志在业务执行期间即可读取。业务程序自行发布原始输出和退出状态。
+<a id="记录独立命令的运行日志"></a>
+## Log a standalone command
 
-发布 stderr 上的单次原生错误时，使用 `chrono-diagnostics trace-events-v1 --sink-only PRODUCER`。该模式只向调用方提供的流写入与刷新，按 INFO 级别生成标准事件。传入宿主 ROOT 时仍按宿主政策选择日志目标。
+1. Start `chrono-diagnostics cli-events-v1 ROOT PRODUCER OPERATION PID` with the actual business process ID. Wait for one line of stdout containing `{"ready":true}`.
+2. Send one JSON object per line on stdin. Use `{"diagnostic":"original error"}` for a diagnostic or `{"event":EVENT}` for an actual tracing-tunnel 0.1 event or span. Deliver command stdout directly to its consumer.
+3. For native argument decoding failures, send `{"invalid_argument":{"argv_index":N,"bytes":[...]}}` with the original position and bytes for the host log and stderr. Report exit code 2.
+4. Finish with `{"exit_code":N}` and wait for the child. Successful publication returns the operation's exit code. Malformed input, a missing terminal message or failed publication returns 2.
 
-## 开发机检查原件
+The host selects log level, directory, rotation and expiry.
 
-日志策略与滚动的生产决定分别由 FILEMAP 中的 `verify.diagnostics-runtime` 和
-`verify.diagnostics-rolling` 验证。相应测试根验证独立边界，原生测试通过实际文件和调用方读取结果。
-外部输入包括 `Path::components` 与规范化拼写、文件元数据及原生 IO 错误、有限读取的实际字节、
-Serde 策略及代头解码、系统时钟和文件锁。创建、重查、打开、写入、改名与删除由操作系统执行，
-同源判断消费上述观察并保留原错误。目录创建竞争的确定性测试提供系统调用结果，真实文件的用例另行核对别名和保全。
+<a id="接收宿主的结构化日志"></a>
+## Forward structured events
 
-本仓通过模板选装 `local_check_retention`。保留期限、窗口内转存和维护命令见[本仓工具入口](.chrono-harness/USAGE.md#开发机检查原件)。
+Start `chrono-diagnostics trace-events-v1 ROOT PRODUCER` to send tracing events to an explicit caller stream under the host's level, rotation and expiry policy. Exchange one UTF-8 JSON value per line.
 
-GitHub Actions 的单元原件保留 1 天。汇总归档随 GitHub 仓库设置滚动；采用时仓库配置为 90 天。
+| Caller | Reply on stdout |
+| --- | --- |
+| Wait for initialization | `"ready"` |
+| Send `{"event":EVENT}` with a tracing-tunnel 0.1 event | `"accepted"` after processing each event |
+| Send `"finish"` | `{"finished":[...]}` and process exit |
 
-在实现 PR 中更新本产品能力的行为、验收条件和前置依赖。可在组织入口运行 `mise exec -- chrono-spec list diagnostics` 浏览本仓条款。[本产品规范](spec/catalog.json) · [SPEC 协议](https://github.com/chrono-harness/chrono-harness-main/blob/dev/spec/graph.md)
+During event handling and completion, service each `{"write":"..."}` or `"flush"` on the selected stream immediately. Reply with `"ok"` or `{"error":{"native_code":28,"kind":"StorageFull","custom_source":false,"message":"..."}}`. Use `null` for an unavailable native code. Logs are readable while work continues. The business process publishes its own original output and exit status.
+
+Wait for process exit. Success yields an empty array and exit 0. Configuration, protocol or logging failures yield structured errors and exit 2. For a single native error on stderr, use `chrono-diagnostics trace-events-v1 --sink-only PRODUCER`. This mode writes and flushes only the caller's stream with standard events at INFO. Supplying a host root selects destinations under host policy.
+
+## Investigate a failure
+
+Keep the command, version, exit code and original outputs. Check command spelling, UTF-8 producer and operation names, and a positive PID. For an interrupted stream, preserve the conversation and error chain and identify the last acknowledgement. If both the operation and logging failed, keep both causes.
+
+<a id="开发机检查原件"></a>
+## Verify the library and preserve evidence
+
+Run `mise exec -- ./check.sh` from this repository after [setup](.chrono-harness/USAGE.md#verify-a-change). Native checks use dedicated directories in `target/native-checks/`. Success releases them once readers exit. Copy failed or interrupted evidence within 24 hours. Maintenance in the main checkout reclaims expired directories after obtaining their leases. An explicit `CARGO_TARGET_DIR` lets the caller reuse and manage its own Cargo cache.
+
+[FILEMAP](.chrono-harness/FILEMAP.json) requires actual proof roots for new or changed unclassified logic. Register pure information as data. Unchanged legacy logic can remain unknown. The production decisions for policy and rotation use `verify.diagnostics-runtime` and `verify.diagnostics-rolling`. Test roots check independent boundaries. Native tests inspect files and caller-visible results.
+
+Proofs rely on `Path::components`, canonical spelling, metadata, native IO errors, bounded read bytes, Serde policy and generation header decoding, the clock and locks. The OS creates, rechecks, opens, writes, renames and deletes. Shared decision logic consumes these observations and preserves original errors. Deterministic directory creation races supply system call results. Actual file cases separately verify aliases and preservation.
+
+The template enables `local_check_retention`. See [copy windows and maintenance](.chrono-harness/USAGE.md#local-check-evidence). GitHub Actions retains unit evidence for one day. Aggregate archives follow repository settings, 90 days at adoption.
+
+Update behavior, acceptance and dependencies in the implementation PR. Run `mise exec -- chrono-spec list diagnostics` at the organization entry repository to browse the [catalog](spec/catalog.json). See the [SPEC protocol](https://github.com/chrono-harness/chrono-harness-main/blob/dev/spec/graph.md).
