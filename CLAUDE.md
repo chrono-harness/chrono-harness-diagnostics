@@ -23,7 +23,7 @@ Register added, removed and renamed files in [FILEMAP](.chrono-harness/FILEMAP.j
 <a id="基础指令"></a>
 ## Shared instructions
 
-[Rule selection](.chrono-harness/rules.json) controls the generated section. Add host-specific guidance outside that section. See [attribution](docs/licenses/methodology-attribution.md) and [Apache 2.0](docs/licenses/trureturing-Apache-2.0.txt).
+[Rule selection](.chrono-harness/rules.json) controls the generated section. Add host-specific guidance outside that section. Read the [English attribution](docs/licenses/methodology-attribution.md), [Chinese attribution](docs/licenses/methodology-attribution.zh-CN.md) and [Apache 2.0](docs/licenses/trureturing-Apache-2.0.txt).
 
 <!-- chrono-instructions:begin -->
 Generated from registered rules. Edit sources and regenerate, not this file alone. Generation proves neither compliance nor executed checks.
