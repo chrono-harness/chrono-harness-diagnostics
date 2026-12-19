@@ -175,7 +175,10 @@ mod native {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        assert!(maintenance_digest_matches(&timer), "setup-maintenance.sh differs from the selected template");
+        assert!(
+            maintenance_digest_matches(&timer),
+            "setup-maintenance.sh differs from the selected template"
+        );
         let digest = Sha256::digest(tool_installer().as_bytes())
             .iter()
             .map(|byte| format!("{byte:02x}"))
