@@ -65,9 +65,9 @@ pub fn deployed_maintenance() -> (source: &'static str) {
 }
 
 pub fn maintenance_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "43cbb0841c3ba7a5b56982de8ec3c6a8b89bdf0ae5efc811103936bbf03e76fe"@),
+    ensures accepted == (digest@ == "9f9266980667e120b253d2a2c1328ea5d6344d5c654d3d071902adb49255141d"@),
 {
-    *digest == "43cbb0841c3ba7a5b56982de8ec3c6a8b89bdf0ae5efc811103936bbf03e76fe".to_string()
+    *digest == "9f9266980667e120b253d2a2c1328ea5d6344d5c654d3d071902adb49255141d".to_string()
 }
 
 /// The public command gives the native driver the script name, Bash version,
