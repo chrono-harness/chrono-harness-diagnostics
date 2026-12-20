@@ -92,7 +92,6 @@
     "worktree_origin": {
       "retained_inputs": ".chrono-harness/state/inputs/retained.json",
       "source": "github-branch-publication",
-      "baseline_tool_recipe": ".config/mise/conf.d/chrono-harness.toml",
       "baseline_unit_originals": {
         "diagnostics": {
           "commit": "534382687c990a85d1c4cab63b5bf6ee8a138bca",
