@@ -24,6 +24,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 0c539f48ae09eaf59ae6b335a215472b6f8660c2f0ee59d2bb4165f11625c648 Duplicates the OS stdout descriptor to preserve native descriptor failures.
 fn stdout_file() -> io::Result<File> {
     // std::io::Stdout may treat EBADF as a successful write.
     let stdout = io::stdout().as_fd().try_clone_to_owned()?;
@@ -31,6 +32,7 @@ fn stdout_file() -> io::Result<File> {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 24704c69c565a2db37a76296da409e65423af46ba16bdc1bb84165723a8dda28 Applies write_and_flush to buffered stdout and disarms the drop-time retry with into_parts.
 fn publish(
     status: u8,
     write: impl FnOnce(&mut io::BufWriter<File>) -> io::Result<()>,
@@ -52,19 +54,24 @@ fn publish(
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 0382da11b5e463da9bcf0e80b93ab34601de7541aff98184c50e613ea05ff6f8 Reads process locale variables in precedence order and renders the chinese_locale selection.
 fn message(english: &'static str, chinese: &'static str) -> &'static str {
     let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .filter_map(|key| std::env::var(key).ok())
         .find(|value| !value.is_empty());
-    match locale.as_deref() {
-        Some("zh" | "zh-CN") => chinese,
-        Some(value) if value.starts_with("zh_CN") => chinese,
-        _ => english,
+    if locale
+        .as_deref()
+        .is_some_and(verified_runtime::chinese_locale)
+    {
+        chinese
+    } else {
+        english
     }
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 0429cf450d19e657b09b2029ac65cc1efd9e008b6b05b9e3eb2dca2fd145cd6a Decodes OS subcommands and parameters and transports the runtime result through output_exit and process ExitCode.
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let result = match arguments.as_slice() {

@@ -87,14 +87,17 @@ pub struct NativeIoError {
 
 #[cfg(not(verus_keep_ghost))]
 impl NativeIoError {
+    // verus-boundary 90d45d9752c61ba1f926a4e219309a3f2360903c0e551897ed0ef2888f9b3232 Takes ownership of the concrete std::io::Error, including its OS payload.
     pub fn new(source: io::Error) -> Self {
         Self { source }
     }
 
+    // verus-boundary 6981f3d7f0a36f54b9e68175a29fd9b5e7e67447e48424656c63285c745b1b50 Borrows the original std::io::Error for inspection by native callers.
     pub fn as_io_error(&self) -> &io::Error {
         &self.source
     }
 
+    // verus-boundary f048c4a651365c8225d62ad7235a5a37016fae14e9b790042bfcd91e5741bd1b Returns ownership of the native error without reconstructing it from text.
     pub fn into_io_error(self) -> io::Error {
         self.source
     }
@@ -102,6 +105,7 @@ impl NativeIoError {
 
 #[cfg(not(verus_keep_ghost))]
 impl fmt::Display for NativeIoError {
+    // verus-boundary 3a6962a72d23287e073aa4580da2226c095aa87255f29b92bfc16d150a9bd40c Delegates to the formatter of the stored std::io::Error.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.source.fmt(formatter)
     }
@@ -109,6 +113,7 @@ impl fmt::Display for NativeIoError {
 
 #[cfg(not(verus_keep_ghost))]
 impl StdError for NativeIoError {
+    // verus-boundary 96c0ef2549aa07a3b2b0005a147faee9e8b0c2d9c387033162e085fc633cbdc4 Exposes the native error through the std::error::Error trait object.
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         Some(&self.source)
     }
@@ -126,6 +131,7 @@ pub(crate) struct WriterError {
 
 #[cfg(not(verus_keep_ghost))]
 impl fmt::Display for WriterError {
+    // verus-boundary c8f90413d4e76ac988e636b35ed7b110542b0f8dec54571bd8200629db5e140f Writes the remote writer message to the supplied fmt::Formatter.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message)
     }
@@ -134,6 +140,7 @@ impl fmt::Display for WriterError {
 impl StdError for WriterError {}
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 8986b62853f9c68b255cc18d102ff57d70ed1bfc61b163dd751143fe6ae250c2 Downcasts the std::io source to recover a transported writer kind or reads ErrorKind.
 fn io_kind(error: &io::Error) -> String {
     error
         .get_ref()
@@ -144,6 +151,7 @@ fn io_kind(error: &io::Error) -> String {
 
 #[cfg(not(verus_keep_ghost))]
 impl RecordedError for tracing_tunnel::ReceiveError {
+    // verus-boundary e35dac1da0d42c9d841f348cb26f8fd4b8bc833c38329e1190ffa79ee2d047ed Maps tracing-tunnel receive variants and native identifiers to the wire context.
     fn error_node(&self) -> ErrorNode {
         use tracing_tunnel::ReceiveError::*;
         let mut context = Context::new();
@@ -174,6 +182,7 @@ impl RecordedError for tracing_tunnel::ReceiveError {
 
 #[cfg(not(verus_keep_ghost))]
 impl RecordedError for serde_json::Error {
+    // verus-boundary a2d9175d8d117541a14c3865dc73c1ad47c46d1b764af5f9c167dea224b4c97f Reads the Serde parser category and source position for the wire node.
     fn error_node(&self) -> ErrorNode {
         let context = [
             ("category".into(), format!("{:?}", self.classify()).into()),
@@ -192,6 +201,7 @@ impl RecordedError for serde_json::Error {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary a8db6690fd7cd6d8387b8a5f8e9cc9011995333a15d0074d58cbb29380d33946 Supplies std::io downcasts to select_io_cause and serializes the selected cause and OS code.
 pub(crate) fn io_error_node(error: &io::Error) -> ErrorNode {
     let mut context = Context::new();
     let kind = io_kind(error);
@@ -230,6 +240,7 @@ pub(crate) fn io_error_node(error: &io::Error) -> ErrorNode {
 
 #[cfg(not(verus_keep_ghost))]
 impl RecordedError for NativeIoError {
+    // verus-boundary 679f259845284f3f9a3e242e3371cc41fc2dee9be043b5b98bbc2ce2ffb45fe8 Reads type identity, Display and raw OS code for the typed native wrapper.
     fn error_node(&self) -> ErrorNode {
         ErrorNode::assemble(
             std::any::type_name::<Self>().into(),
@@ -256,6 +267,7 @@ pub struct Failure {
 
 #[cfg(not(verus_keep_ghost))]
 impl Failure {
+    // verus-boundary 272352189b6f500fb33c4e6931463e739027d27ccd62ff880eafbfe27ba4ba59 Converts caller strings and the concrete JSON map into the verified initialize state.
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
         let node = ErrorNode::new(
             std::any::type_name::<Self>().into(),
@@ -271,11 +283,13 @@ impl Failure {
         }
     }
 
+    // verus-boundary 3074de4b5b639106531ec3ab941bb84359ebf19e5192182dc97d915354acb4c4 Inserts the caller's converted serde_json value into the native context map.
     pub fn at(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
         self.node.context.insert(name.into(), value.into());
         self
     }
 
+    // verus-boundary 2f962d43b6d3e22bf7dd700814dbe63237f627e823d07f00021b0f2f30dfff40 Boxes the concrete RecordedError for set_source and unpacks the returned state.
     pub fn wrap(
         code: impl Into<String>,
         message: impl Into<String>,
@@ -296,6 +310,7 @@ impl Failure {
         }
     }
 
+    // verus-boundary 8ad350369da5169aab20c79914550263bdcd8fe6f9525a5da4153d16d01fe7c8 Erases a concrete RecordedError into the trait object consumed by append_related.
     pub fn with_related(self, role: impl Into<String>, error: impl RecordedError) -> Self {
         let Self {
             node,
@@ -313,6 +328,7 @@ impl Failure {
         }
     }
 
+    // verus-boundary 17665e63f6f485f11f09532053f8c9d712263481ed4e4f3b9769532f37e2579c Encloses the trait-produced node in the chrono-error/v1 wire schema.
     pub fn record(&self) -> ErrorRecord {
         ErrorRecord {
             schema: ErrorSchema::V1,
@@ -320,6 +336,7 @@ impl Failure {
         }
     }
 
+    // verus-boundary 578d541f7a26e761d135167d629d9cf8cf81aed833af1684d60fbbd7021d60ec Borrows the ordered roles and their dynamically dispatched RecordedError values.
     pub fn related(&self) -> impl Iterator<Item = (&str, &dyn RecordedError)> {
         self.related
             .iter()
@@ -329,6 +346,7 @@ impl Failure {
 
 #[cfg(not(verus_keep_ghost))]
 impl RecordedError for Failure {
+    // verus-boundary b501a5f54a456eb3f65a005c5bf794d0fca0affed644de302243c85165e34cc8 Calls each erased error owner to obtain the nodes supplied to with_causes.
     fn error_node(&self) -> ErrorNode {
         let node = self.node.clone();
         let source = self
@@ -346,6 +364,7 @@ impl RecordedError for Failure {
 
 #[cfg(not(verus_keep_ghost))]
 impl fmt::Display for Failure {
+    // verus-boundary d342168fed9842f7e8eb0edf35df9b318cb45318c31b8bdcca87f66a28e74d0b Writes the owned domain message through the supplied Rust formatter.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.node.message)
     }
@@ -353,6 +372,7 @@ impl fmt::Display for Failure {
 
 #[cfg(not(verus_keep_ghost))]
 impl StdError for Failure {
+    // verus-boundary 87976c023bcc4b648f02c2fbee76ef5dc6b1e571569c7753a5aa2b92c2126408 Borrows the boxed cause as a std::error::Error trait object.
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         self.source
             .as_ref()
@@ -370,6 +390,7 @@ pub struct ReceivedError {
 
 #[cfg(not(verus_keep_ghost))]
 impl From<ErrorRecord> for ReceivedError {
+    // verus-boundary ec913268d6fd8ded017edbc1556374119f32429566d03fec01213f29b47314cb Imports the decoded wire node into the native error chain.
     fn from(record: ErrorRecord) -> Self {
         Self::from_node(record.error)
     }
@@ -377,6 +398,7 @@ impl From<ErrorRecord> for ReceivedError {
 
 #[cfg(not(verus_keep_ghost))]
 impl ReceivedError {
+    // verus-boundary a63843fcd50da2930c9aa9eb593bfd6b459c59833bfcefdc70cdd03a50c45acf Builds the native boxed source chain from each verified detach_source result.
     fn from_node(node: ErrorNode) -> Self {
         let (node, source) = node.detach_source();
         let source = source.map(|source| Box::new(Self::from_node(*source)));
@@ -386,6 +408,7 @@ impl ReceivedError {
 
 #[cfg(not(verus_keep_ghost))]
 impl fmt::Display for ReceivedError {
+    // verus-boundary d342168fed9842f7e8eb0edf35df9b318cb45318c31b8bdcca87f66a28e74d0b Writes the received message to the caller's fmt::Formatter.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.node.message)
     }
@@ -393,6 +416,7 @@ impl fmt::Display for ReceivedError {
 
 #[cfg(not(verus_keep_ghost))]
 impl StdError for ReceivedError {
+    // verus-boundary 87976c023bcc4b648f02c2fbee76ef5dc6b1e571569c7753a5aa2b92c2126408 Exposes the received boxed cause through std::error::Error.
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         self.source
             .as_ref()
@@ -402,6 +426,7 @@ impl StdError for ReceivedError {
 
 #[cfg(not(verus_keep_ghost))]
 impl RecordedError for ReceivedError {
+    // verus-boundary ff159a9acf9bc807d855637728d1b34694f4a6bf340d11f16674b21e68359491 Reassembles the decoded trait chain through with_source for wire transport.
     fn error_node(&self) -> ErrorNode {
         let node = self.node.clone();
         let source = self

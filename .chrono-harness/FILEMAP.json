@@ -1156,10 +1156,6 @@
           {
             "path": "crates/diagnostics/src/verified_error.rs",
             "operation": "verify.diagnostics-error"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_error.rs",
-            "operation": "verify.diagnostics-error-tests"
           }
         ]
       }
@@ -1193,10 +1189,6 @@
           {
             "path": "crates/diagnostics/src/verified_runtime.rs",
             "operation": "verify.diagnostics-runtime"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
-            "operation": "verify.diagnostics-runtime-tests"
           }
         ]
       }
@@ -1218,10 +1210,6 @@
           {
             "path": "crates/diagnostics/src/verified_runtime.rs",
             "operation": "verify.diagnostics-runtime"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
-            "operation": "verify.diagnostics-runtime-tests"
           }
         ]
       }
@@ -1243,10 +1231,6 @@
           {
             "path": "crates/diagnostics/src/verified_rolling.rs",
             "operation": "verify.diagnostics-rolling"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_rolling.rs",
-            "operation": "verify.diagnostics-rolling-tests"
           }
         ]
       }
@@ -1268,10 +1252,6 @@
           {
             "path": "crates/diagnostics/src/verified_runtime.rs",
             "operation": "verify.diagnostics-runtime"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
-            "operation": "verify.diagnostics-runtime-tests"
           }
         ]
       }
@@ -1293,10 +1273,6 @@
           {
             "path": "crates/diagnostics/src/verified_runtime.rs",
             "operation": "verify.diagnostics-runtime"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
-            "operation": "verify.diagnostics-runtime-tests"
           }
         ]
       }
@@ -1318,10 +1294,6 @@
           {
             "path": "crates/diagnostics/src/verified_error.rs",
             "operation": "verify.diagnostics-error"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_error.rs",
-            "operation": "verify.diagnostics-error-tests"
           }
         ]
       }
@@ -1343,10 +1315,6 @@
           {
             "path": "crates/diagnostics/src/verified_rolling.rs",
             "operation": "verify.diagnostics-rolling"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_rolling.rs",
-            "operation": "verify.diagnostics-rolling-tests"
           }
         ]
       }
@@ -1368,10 +1336,6 @@
           {
             "path": "crates/diagnostics/src/verified_runtime.rs",
             "operation": "verify.diagnostics-runtime"
-          },
-          {
-            "path": "crates/diagnostics-tests/tests/verified_runtime.rs",
-            "operation": "verify.diagnostics-runtime-tests"
           }
         ]
       }
@@ -1680,6 +1644,16 @@
     },
     {
       "kind": "runtime-input",
+      "from": "tool:chrono-judge-registration",
+      "to": "project:diagnostics-tests"
+    },
+    {
+      "kind": "runtime-input",
+      "from": "input:chrono-judge-registration",
+      "to": "project:diagnostics-tests"
+    },
+    {
+      "kind": "runtime-input",
       "from": "tool:verus",
       "to": "project:diagnostics-tests"
     },
@@ -1787,6 +1761,7 @@
   "execution_plans": {
     "test:diagnostics-tests": {
       "operations": [
+        "validate.diagnostics-contracts",
         "verify.diagnostics-error",
         "verify.diagnostics-rolling",
         "verify.diagnostics-runtime",

@@ -22,6 +22,29 @@ fn expect(condition: bool)
     if !condition { panic!(); }
 }
 
+#[cfg(verus_keep_ghost)]
+fn generation_admission_preserves_deadline_capacity_and_metadata_errors() {
+    use policy::writing::{generation_action, write_route, WriteRoute, GenerationAction};
+    let empty = write_route(0, 10, Some(3));
+    let large = write_route(11, 10, None);
+    let exact = write_route(10, 10, Some(3));
+    assert(matches!(empty, WriteRoute::Empty));
+    assert(matches!(large, WriteRoute::Reject));
+    assert(matches!(exact, WriteRoute::Expiring(3)));
+    let failed = || -> (out: Result<u64, u8>) ensures out == Err::<u64, u8>(13), { Err(13) };
+    let observed = || -> (out: Result<u64, u8>) ensures out == Ok::<u64, u8>(8), { Ok(8) };
+    let expired = generation_action(Some(5), 5, 10, 2, failed);
+    let live = generation_action(Some(6), 5, 10, 2, failed);
+    let full = generation_action(Some(6), 5, 10, 2, observed);
+    let over = generation_action(Some(6), 5, 10, 3, observed);
+    let legacy = generation_action(None, 5, 10, 2, failed);
+    assert(matches!(expired, Ok(GenerationAction::Remove)));
+    assert(live == Err::<GenerationAction, u8>(13));
+    assert(matches!(full, Ok(GenerationAction::Append)));
+    assert(matches!(over, Ok(GenerationAction::Rotate)));
+    assert(matches!(legacy, Ok(GenerationAction::Rotate)));
+}
+
 #[cfg_attr(not(verus_keep_ghost), test)]
 fn directory_creation_only_rechecks_a_competing_creator() {
     let ordinary = |error: &u8| -> (same: bool) ensures same == (*error == 17),

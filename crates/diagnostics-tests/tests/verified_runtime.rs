@@ -434,6 +434,22 @@ fn write_then_flush_appends_to_the_actual_previous_state() {
 verus! {
 use policy::logging::{resolve_reserved, ReservedFailure};
 
+fn failed_writer_retains_followup_failures_in_order() {
+    use policy::logging::{capture, retain_failure, finish_result};
+    let span = capture(true, false);
+    let event = capture(false, false);
+    assert(span && !event);
+    let mut stopped: Option<u64> = None;
+    let mut failures = Vec::new();
+    retain_failure(&mut stopped, &mut failures, Some(17u64), 17u64);
+    retain_failure(&mut stopped, &mut failures, None, 21u64);
+    assert(stopped == Some(17u64));
+    match finish_result(failures) {
+        Err(errors) => assert(errors.len() == 2 && errors[0] == 17 && errors[1] == 21),
+        Ok(()) => assert(false),
+    }
+}
+
 fn sink_permissions_keep_closed_priority_and_only_flush_once(cause: u64) {
     use policy::logging::{publication, begin_finish, Publication};
     let open = publication(false, None::<&u64>);

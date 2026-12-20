@@ -5,6 +5,14 @@ use crate::verus;
 use vstd::prelude::*;
 
 verus! {
+/// argv[0] is the executable and has no user argument index.
+pub(crate) fn argument_index(argv: usize) -> (index: Option<usize>)
+    ensures index.is_none() == (argv == 0),
+        index matches Some(i) ==> i as int + 1 == argv,
+{
+    argv.checked_sub(1)
+}
+
 pub fn retention_window_valid(window: Option<u64>) -> (valid: bool)
     ensures valid == (window != Some(0u64)),
 {
@@ -37,6 +45,7 @@ pub const CONFIG_PATH: &str = ".chrono-harness/logging.json";
 /// Record an existing CLI diagnostic without inventing a typed domain cause from its text.
 /// The command still publishes its original diagnostic through its existing output boundary.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 67fab7750bf002bffbb17ad5301f4c8a3d118adb4f2bb4a75a8f54a98b83a77f Publishes the command diagnostic through the tracing dispatcher.
 pub fn diagnostic(message: &str) {
     tracing::error!(event_id = "cli.diagnostic", message = message);
 }
@@ -56,6 +65,7 @@ pub struct Policy {
 
 #[cfg(not(verus_keep_ghost))]
 impl Policy {
+    // verus-boundary 63c69223cd8cc196e3a7b9c0d26cdb4e40251fcc34ee5ec5623020adbf55ee16 Maps policy_level results to tracing Level constants or a structured config error.
     fn level(&self) -> Result<Level, Failure> {
         use verified_runtime::LogLevel;
         match verified_runtime::policy_level(&self.level) {
@@ -68,6 +78,7 @@ impl Policy {
         }
     }
 
+    // verus-boundary c78854f9a7ca04e33dcec84d69637150e76de2607b36ba339062844579375577 Decodes native Path components for policy_directory_allowed and supplies policy_fields_allowed and level with the parsed configuration.
     fn validate(&self) -> Result<(), Failure> {
         let directory = Path::new(&self.directory);
         let allowed = verified_runtime::policy_directory_allowed(
@@ -105,6 +116,7 @@ pub struct RuntimeSink<W> {
 
 #[cfg(not(verus_keep_ghost))]
 impl<W: Write> Write for RuntimeSink<W> {
+    // verus-boundary 1c7fd13a74d465b52a11d514bc402047d804b25cc2fa3efb8ed4df2af13b9436 Supplies actual file and stderr writes to write_mirrors and preserves both IO errors.
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let (_, _, result) = verified_runtime::write_mirrors(
             &mut self.file,
@@ -134,6 +146,7 @@ impl<W: Write> Write for RuntimeSink<W> {
         result
     }
 
+    // verus-boundary 56becb00b17aa21be15cfe35f3132a61b50f72e3b26569980c78f66d51354960 Passes the native file and optional stderr flush operations to flush_mirrors.
     fn flush(&mut self) -> io::Result<()> {
         let (_, _, result) = verified_runtime::flush_mirrors(
             &mut self.file,
@@ -152,6 +165,7 @@ impl<W: Write> Write for RuntimeSink<W> {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 824813a2816ffb670bc89270a63a8afd4b3bc6f9e4b9202802226f8900337492 Converts the OS error into the native Failure wrapper without replacing its cause.
 fn io_failure(error: io::Error) -> Failure {
     Failure::wrap(
         "E_RUNTIME_LOG",
@@ -161,6 +175,7 @@ fn io_failure(error: io::Error) -> Failure {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 9d94633c5af97c36d4dc43c26f45dc379025746a53353b734ed795dde9326891 Feeds symlink metadata and bounded reads to regular_member and policy_size_allowed and deserializes the adopted JSON.
 fn load_policy(root: &Path) -> Result<Option<Policy>, Failure> {
     let config = root.join(CONFIG_PATH);
     let present = crate::verified_rolling::regular_member(
@@ -212,6 +227,7 @@ fn load_policy(root: &Path) -> Result<Option<Policy>, Failure> {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 610ec5cfa8605cd3976350221ca5ac9547cba290f90a86589feb81533b10bbda Canonicalizes the path, opens RollingFile and supplies the caller's writer when mirror_enabled selects it.
 fn sink<W>(
     root: &Path,
     policy: &Policy,
@@ -234,6 +250,7 @@ fn sink<W>(
 
 /// Retire adopted log generations even when all log writers are idle.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary bfb531e179dea20ef7d12cbdc04f6370050c13acd28ad0a8b406d159d991198c Loads the on-disk policy and invokes filesystem expiry with the maintenance_policy result.
 pub fn maintain_at(root: &Path, observed: u64) -> Result<Option<ExpiredLogs>, Failure> {
     let policy = load_policy(root)?.map(|policy| {
         let keep_seconds = policy.keep_seconds;
@@ -249,11 +266,13 @@ pub fn maintain_at(root: &Path, observed: u64) -> Result<Option<ExpiredLogs>, Fa
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 6ae2252bccc175d4ee5876f04b13564fb61cae0bbcd9e6a8b0e82985f0d8d4f1 Reads OS time for the selected host's retention pass.
 pub fn maintain(root: &Path) -> Result<Option<ExpiredLogs>, Failure> {
     maintain_at(root, crate::rolling::unix_seconds().map_err(io_failure)?)
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 7297d8f7e6512a0730f3c44bb5d76176fe5778648a8a2ad9d48c050ef1c55c97 Passes the host file and stderr writer to use_policy and opens a tracing subscriber for adoption.
 pub fn configured_logger<W: Write + Send + 'static>(
     root: &Path,
     producer: &str,
@@ -275,6 +294,7 @@ pub fn configured_logger<W: Write + Send + 'static>(
 
 /// Preserve a library caller's chosen sink and level when the host has not adopted file logs.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 736da91da4cdd8410d3d472b97c6ea4d079d4dffb289b51c1bc1bb41c939e482 Binds the caller's native sink and default tracing level to the callbacks selected by use_policy.
 pub fn logger<W: Write + Send + 'static>(
     root: &Path,
     producer: &str,
@@ -302,6 +322,7 @@ pub fn logger<W: Write + Send + 'static>(
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 027798dfb9750c95ac827a83de77be1bca03a2038606cde173d0af82f8cd3593 Attempts stderr publication of the original runtime Failure when ordinary logging is unavailable.
 fn emergency(producer: &str, failure: &Failure) {
     let logger = Logger::stderr(producer);
     let _ = logger.run(|| {
@@ -318,6 +339,7 @@ fn emergency(producer: &str, failure: &Failure) {
 /// Main-boundary adapter. Explicit --host-root wins; otherwise use the actual cwd.
 /// No parent-directory search, environment activation, background task or global subscriber.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 9b1802a05298abcb0df6d8651b11c9fcf505bbd3d4f77c8c2d6e9e64d2b36669 Decodes OS arguments and the process working directory for the command's host and operation.
 pub fn cli(producer: &str, work: impl FnOnce() -> u8) -> u8 {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let root = args
@@ -339,12 +361,14 @@ pub fn cli(producer: &str, work: impl FnOnce() -> u8) -> u8 {
 
 /// Use a host and operation already selected by an entry with positional arguments.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary e23f682b421d09882f59299f2daa608ee9a03a2c93054ef3dde3dd96c0ad8081 Supplies the real process ID and caller callback to the tracing session.
 pub fn cli_at(root: &Path, producer: &str, operation: &str, work: impl FnOnce() -> u8) -> u8 {
     cli_session(root, producer, operation, std::process::id(), || Ok(work()))
 }
 
 /// Record the lifecycle reported by an independently installed command.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary f21d461f143b2fab6268288ba3a3979e5062c8dd5922cb2ef01764e69f291ea6 Reads Serde command events and dispatches native tracing messages after the verified ready write and flush.
 pub fn cli_events(
     root: &Path,
     producer: &str,
@@ -395,7 +419,7 @@ pub fn cli_events(
                         .at("argv_index", argument.argv_index as u64)
                         .at(
                             "argument_index",
-                            serde_json::json!(argument.argv_index.checked_sub(1)),
+                            serde_json::json!(argument_index(argument.argv_index)),
                         )
                         .at("argument_bytes", serde_json::json!(argument.bytes));
                     let publish = || {
@@ -425,6 +449,7 @@ pub fn cli_events(
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 27495d6793f561ac2047cd354e5e4e96895ad71c09c21b7dc3635a4a11a4e090 Runs the caller under the tracing span and feeds work and finish outcomes to session_exit for emergency publication.
 fn cli_session(
     root: &Path,
     producer: &str,

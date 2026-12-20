@@ -89,7 +89,7 @@
         "id": "chrono-judge-registration",
         "location": ".chrono-harness/bin/chrono-judge-registration",
         "presence": "present",
-        "sha256": "f7309a7f5ebeb9b44971afa24891f26046f0aa0e2f7b132e6e9a4641dea383ad"
+        "sha256": "35ef49499639ee8cd73253b0f6a95331fa46333e1ed9a0e7625a4e7ad1c191ed"
       },
       {
         "id": "chrono-judge-filemap",
@@ -305,6 +305,15 @@
           "environment:PATH",
           "environment:RUSTUP_HOME",
           "environment:RUSTUP_TOOLCHAIN"
+        ]
+      },
+      {
+        "id": "check-diagnostics-contracts",
+        "consumer": "project:diagnostics-tests",
+        "kind": "installed-executable",
+        "inputs": [
+          "tool:chrono-judge-registration",
+          "input:chrono-judge-registration"
         ]
       },
       {

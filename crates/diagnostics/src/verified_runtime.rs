@@ -77,6 +77,13 @@ fn text_is(text: &str, literal: &str) -> (same: bool)
     true
 }
 
+pub fn chinese_locale(text: &str) -> (selected: bool)
+    ensures selected == (text.spec_bytes() == "zh".spec_bytes()
+        || text.spec_bytes() == "zh-CN".spec_bytes() || has_prefix(text, "zh_CN")),
+{
+    text_is(text, "zh") || text_is(text, "zh-CN") || text_starts_with(text, "zh_CN")
+}
+
 pub fn policy_level(text: &str) -> (level: Option<LogLevel>)
     ensures level == (
         if text.spec_bytes() == "trace".spec_bytes() { Some(LogLevel::Trace) }
