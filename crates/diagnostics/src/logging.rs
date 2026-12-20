@@ -36,6 +36,34 @@ pub(crate) fn begin_finish(finished: &mut bool, stopped: bool) -> (flush: bool)
     flush
 }
 
+/// Spans supply context even when their level would suppress a standalone event.
+pub(crate) fn capture(span: bool, within_level: bool) -> (enabled: bool)
+    ensures enabled == (span || within_level),
+{
+    span || within_level
+}
+
+/// A failed writer stays blocked. A decoding failure only extends the history.
+pub(crate) fn retain_failure<T>(
+    stopped: &mut Option<T>, failures: &mut Vec<T>, failed_writer: Option<T>, error: T,
+)
+    ensures
+        *final(stopped) == if failed_writer.is_some() { failed_writer } else { *old(stopped) },
+        final(failures)@ == old(failures)@.push(error),
+{
+    if failed_writer.is_some() { *stopped = failed_writer; }
+    failures.push(error);
+}
+
+pub(crate) fn finish_result<T>(failures: Vec<T>) -> (result: Result<(), Vec<T>>)
+    ensures match result {
+        Ok(()) => failures.len() == 0,
+        Err(list) => failures.len() > 0 && list@ == failures@,
+    },
+{
+    if failures.is_empty() { Ok(()) } else { Err(failures) }
+}
+
 pub(crate) enum ReservedFailure<V, E> {
     Field(&'static str, V),
     Decode(E),
@@ -186,6 +214,7 @@ pub enum LogFailure {
 
 #[cfg(not(verus_keep_ghost))]
 impl RecordedError for LogFailure {
+    // verus-boundary 5b3d3950475ce272fbd161e60b9bf12ac1c7f1c54e53abc690c41ffc1cac889f Maps IO phases, attempted bytes and native parser or clock errors into the wire error context.
     fn error_node(&self) -> ErrorNode {
         let (code, source, context) = match self {
             Self::Io {
@@ -264,6 +293,7 @@ impl RecordedError for LogFailure {
 
 #[cfg(not(verus_keep_ghost))]
 impl RecordedError for Arc<LogFailure> {
+    // verus-boundary f9ce3c1d4fe91241ab86985e834b95ece950fd29f7212bd60804ac9b977aaee9 Borrows the concrete log failure behind the shared Arc for serialization.
     fn error_node(&self) -> ErrorNode {
         self.as_ref().error_node()
     }
@@ -271,6 +301,7 @@ impl RecordedError for Arc<LogFailure> {
 
 #[cfg(not(verus_keep_ghost))]
 impl fmt::Display for LogFailure {
+    // verus-boundary 80352daee0e04726cdf2cc1fceca496615a2f1bd96237e66dfd3588c0c1da3a6 Renders each native failure through the caller's fmt::Formatter.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io { source, .. } => write!(f, "log sink failed: {source}"),
@@ -287,6 +318,7 @@ impl fmt::Display for LogFailure {
 
 #[cfg(not(verus_keep_ghost))]
 impl Error for LogFailure {
+    // verus-boundary 00f4f1aea284382d778e8ca955f6834be257861eb67841b5ca4ca9c21e3e653c Exposes the IO, JSON, clock or prior writer cause as dyn Error.
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io { source, .. } => Some(source),
@@ -305,15 +337,19 @@ struct Fields(Map<String, Value>);
 
 #[cfg(not(verus_keep_ghost))]
 impl Visit for Fields {
+    // verus-boundary c3ada218b33309676b8cfa3f14623661ce280e720f575f406b22dec3cdca3e6b Stores the tracing boolean in the JSON map under its field name.
     fn record_bool(&mut self, field: &Field, value: bool) {
         self.0.insert(field.name().into(), value.into());
     }
+    // verus-boundary 0ecf2062b13e4fbe20669cb90d101764a794bbecbe4e8d20488759d04f5967f2 Converts the tracing signed integer to a Serde value under its original name.
     fn record_i64(&mut self, field: &Field, value: i64) {
         self.0.insert(field.name().into(), value.into());
     }
+    // verus-boundary 65cf23e4bebf8f79541da163b52c30f2bc4d7333c507f7c18a2cd60033520b79 Converts the tracing unsigned integer to a Serde value under its original name.
     fn record_u64(&mut self, field: &Field, value: u64) {
         self.0.insert(field.name().into(), value.into());
     }
+    // verus-boundary 53db20894407596343f3c59d98575a25f5ab8cd2d683894e0e7be0b6e5f3c12d Uses the JSON number conversion and records unrepresentable floats as native text.
     fn record_f64(&mut self, field: &Field, value: f64) {
         self.0.insert(
             field.name().into(),
@@ -322,21 +358,25 @@ impl Visit for Fields {
                 .unwrap_or_else(|| Value::String(value.to_string())),
         );
     }
+    // verus-boundary ea75f6c98d5101d7ab5a3a6a88b9b1600d31ec118294743bde979eb907bf435e Copies a borrowed tracing string into the event JSON map.
     fn record_str(&mut self, field: &Field, value: &str) {
         self.0.insert(field.name().into(), value.into());
     }
+    // verus-boundary f75bdf50a98c7fe77cf35e171f173f29b3062eb218d1dd69e7e1e8c0df9cc075 Keeps an out-of-range signed integer as decimal text when Serde rejects it.
     fn record_i128(&mut self, field: &Field, value: i128) {
         let value = serde_json::Number::from_i128(value)
             .map(Value::Number)
             .unwrap_or_else(|| Value::String(value.to_string()));
         self.0.insert(field.name().into(), value);
     }
+    // verus-boundary 8eca938f1a7e1a006fda73cc1d6ae1557ba05572dd8d0a6acdddd80c9f2ee9d1 Keeps an out-of-range unsigned integer as decimal text when Serde rejects it.
     fn record_u128(&mut self, field: &Field, value: u128) {
         let value = serde_json::Number::from_u128(value)
             .map(Value::Number)
             .unwrap_or_else(|| Value::String(value.to_string()));
         self.0.insert(field.name().into(), value);
     }
+    // verus-boundary 99e7036b4903b1715716e7bf9d78fe9e27ef9bfe8577d25d4f34e17dc205febc Formats the dynamic tracing Debug value into the JSON map.
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
         self.0
             .insert(field.name().into(), format!("{value:?}").into());
@@ -359,6 +399,7 @@ struct LogLayer<W> {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 57877b2201509588b4e17d2eb29cafe1def43c83e643b81fd30750ce469a8396 Removes a Serde field and passes the string or original non-string value to resolve_reserved.
 fn take_reserved(
     fields: &mut Map<String, Value>,
     key: &'static str,
@@ -371,6 +412,7 @@ fn take_reserved(
 
 #[cfg(not(verus_keep_ghost))]
 impl<W: Write> LogLayer<W> {
+    // verus-boundary 831c3de9b406339204bd0bfdd9796888c973645f8736264c07c0aee2325bfcc4 Locks the sink, encodes JSON and feeds native write and flush results to publication, write_and_flush and retain_failure.
     fn publish(&self, record: Result<LogRecord, LogFailure>) {
         let mut sink = self.sink.lock().expect("diagnostic sink mutex");
         let result = record.and_then(|record| {
@@ -393,13 +435,17 @@ impl<W: Write> LogLayer<W> {
                 }
                 Publication::Write => {}
             }
-            let result = match sink.writer.write_all(&bytes) {
-                Err(source) => Err((LogIoPhase::Write, source)),
-                Ok(()) => sink
-                    .writer
-                    .flush()
-                    .map_err(|source| (LogIoPhase::Flush, source)),
-            };
+            let (_, result) = crate::verified_runtime::write_and_flush(
+                &mut sink.writer,
+                |writer| {
+                    let write = writer.write_all(&bytes).map_err(|e| (LogIoPhase::Write, e));
+                    (writer, write)
+                },
+                |writer| {
+                    let flush = writer.flush().map_err(|e| (LogIoPhase::Flush, e));
+                    (writer, flush)
+                },
+            );
             result.map_err(|(phase, source)| LogFailure::Io {
                 source,
                 phase,
@@ -408,10 +454,12 @@ impl<W: Write> LogLayer<W> {
         });
         if let Err(error) = result {
             let error = Arc::new(error);
-            if matches!(error.as_ref(), LogFailure::Io { .. }) {
-                sink.stopped = Some(error.clone());
-            }
-            sink.failures.push(error);
+            let failed_writer =
+                matches!(error.as_ref(), LogFailure::Io { .. }).then(|| error.clone());
+            let Sink {
+                stopped, failures, ..
+            } = &mut *sink;
+            retain_failure(stopped, failures, failed_writer, error);
         }
     }
 }
@@ -422,10 +470,12 @@ where
     S: Subscriber + for<'lookup> LookupSpan<'lookup>,
     W: Write + Send + 'static,
 {
+    // verus-boundary 4df6f03406f94c616509cc9087578a4c4fde1c01c656a0e80038e08c482c93a1 Supplies tracing metadata and native Level ordering to capture.
     fn enabled(&self, metadata: &Metadata<'_>, _context: LayerContext<'_, S>) -> bool {
-        metadata.is_span() || *metadata.level() <= self.max_level
+        capture(metadata.is_span(), *metadata.level() <= self.max_level)
     }
 
+    // verus-boundary d220a9bf4ca1cb17e9dbc9f7979df2d3eec4a40ea88180be8246a0862e44f090 Collects tracing attributes in the subscriber's extension store for this span ID.
     fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: LayerContext<'_, S>) {
         let mut fields = Fields::default();
         attributes.record(&mut fields);
@@ -434,6 +484,7 @@ where
         }
     }
 
+    // verus-boundary 56dfa0f5000edce0b3cfd747f77627664b95639a0003fa87945902a4accc46a8 Writes tracing field updates to the matching subscriber span extension.
     fn on_record(&self, id: &Id, values: &Record<'_>, context: LayerContext<'_, S>) {
         if let Some(span) = context.span(id) {
             if let Some(fields) = span.extensions_mut().get_mut::<Fields>() {
@@ -442,9 +493,10 @@ where
         }
     }
 
+    // verus-boundary 668f5c8050e158c80c5f82b0d10b31fd97862b0d09f1dc46dd5111479af0382a Reads the tracing scope, clock and event fields and feeds capture and resolve_reserved before JSON publication.
     fn on_event(&self, event: &Event<'_>, context: LayerContext<'_, S>) {
         // A replaying dispatcher can submit events directly without calling enabled.
-        if *event.metadata().level() > self.max_level {
+        if !capture(false, *event.metadata().level() <= self.max_level) {
             return;
         }
         let mut fields = Fields::default();
@@ -511,6 +563,7 @@ pub struct Logger<W> {
 
 #[cfg(not(verus_keep_ghost))]
 impl<W: Write + Send + 'static> Logger<W> {
+    // verus-boundary 3422db4774e11e113b33b27d10c369dcfcd63dc83989a1df835c76c50ef3e84c Binds the native writer mutex and registers both tracing dispatch handles with the subscriber.
     pub fn new(producer: impl Into<String>, max_level: Level, writer: W) -> Self {
         let sink = Arc::new(Mutex::new(Sink {
             writer,
@@ -531,15 +584,18 @@ impl<W: Write + Send + 'static> Logger<W> {
         }
     }
 
+    // verus-boundary 3b93710f611d2ca89f6d1e0920ae83d9383bf77d8f1614dd82730691c936d7e0 Clones the subscriber Dispatch for transfer to another execution context.
     pub fn dispatch(&self) -> Dispatch {
         self.dispatch.clone()
     }
 
+    // verus-boundary 93ff310881809fb55acb838f5b5a1fd903ce18f9daf8ad1af8f5da5ddf3a83f4 Installs the tracing thread-local dispatcher for the caller's callback.
     pub fn run<T>(&self, work: impl FnOnce() -> T) -> T {
         tracing::dispatcher::with_default(&self.dispatch, work)
     }
 
     /// Retain every original failure; repeated inspection cannot erase one.
+    // verus-boundary f60ee26ad0182eb377b401c2d20e1011846294e0dac0c0a5f50252d3a2489aaa Feeds native flush failures under the sink mutex to begin_finish, retain_failure and finish_result.
     pub fn finish(&self) -> Result<(), Vec<Arc<LogFailure>>> {
         let mut sink = self.sink.lock().expect("diagnostic sink mutex");
         let stopped = sink.stopped.is_some();
@@ -550,20 +606,19 @@ impl<W: Write + Send + 'static> Logger<W> {
                     phase: LogIoPhase::Flush,
                     attempted_record: None,
                 });
-                sink.stopped = Some(failure.clone());
-                sink.failures.push(failure);
+                let Sink {
+                    stopped, failures, ..
+                } = &mut *sink;
+                retain_failure(stopped, failures, Some(failure.clone()), failure);
             }
         }
-        if sink.failures.is_empty() {
-            Ok(())
-        } else {
-            Err(sink.failures.clone())
-        }
+        finish_result(sink.failures.clone())
     }
 }
 
 #[cfg(not(verus_keep_ghost))]
 impl Logger<io::Stderr> {
+    // verus-boundary 1398443fb83ba5317ca9a7751eab7705ce6d2a4341391468e2d8e67bcac580f7 Opens the process stderr sink at tracing INFO for the supplied producer.
     pub fn stderr(producer: impl Into<String>) -> Self {
         Self::new(producer, Level::INFO, io::stderr())
     }
@@ -571,12 +626,14 @@ impl Logger<io::Stderr> {
 
 /// Publish an already structured domain failure through the same tracing layer.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 5b7b22fc002d0b0647ff05336b69a4080bd6a9bd14c84467d6c4a2e12a2aff32 Adapts a structured error to the tracing ERROR event entry.
 pub fn failure(event: &str, message: &str, record: &ErrorRecord) -> Result<(), serde_json::Error> {
     record_error(Level::ERROR, event, message, record)
 }
 
 /// Recovery and handling events keep their original error at the actual event level.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 5453b1b56cdcb4d33fec373e39c8e57b5410e349de945d79d2951a373c83a17f Serializes the wire error and invokes the static tracing callsite for the supplied level.
 pub fn record_error(
     level: Level,
     event: &str,

@@ -6,6 +6,16 @@ use crate::verus;
 use vstd::prelude::*;
 
 verus! {
+/// Preserve a read error even if no line bytes were received.
+pub(crate) fn line_available<E>(read: Result<usize, E>) -> (out: Result<bool, E>)
+    ensures out == match read {
+        Ok(n) => Ok::<bool, E>(n > 0),
+        Err(e) => Err::<bool, E>(e),
+    },
+{
+    Ok(read? != 0)
+}
+
 /// The JSON reply to exactly one write or flush on the producer's sink.
 #[cfg_attr(not(verus_keep_ghost), derive(serde::Deserialize))]
 #[cfg_attr(not(verus_keep_ghost), serde(rename_all = "snake_case", deny_unknown_fields))]
@@ -114,9 +124,10 @@ struct Channel<R, W> {
 
 #[cfg(not(verus_keep_ghost))]
 impl<R: BufRead, W: Write> Channel<R, W> {
+    // verus-boundary ff753cb5af3eec4e3abc48b431e4da26d88c80ca1948faaa3dbd05a5b918dd46 Supplies the native read result to line_available and passes received JSON to Serde.
     fn read<T: DeserializeOwned>(&mut self) -> io::Result<T> {
         let mut line = String::new();
-        if self.input.read_line(&mut line)? == 0 {
+        if !line_available(self.input.read_line(&mut line))? {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "trace channel closed",
@@ -125,17 +136,30 @@ impl<R: BufRead, W: Write> Channel<R, W> {
         serde_json::from_str(&line).map_err(io::Error::other)
     }
 
+    // verus-boundary 4f26a47e40973b1419c562df413bd23523f6daa8fbc161a25bcc747d5dc68050 Encodes the Serde reply and feeds native channel operations to write_and_flush.
     fn send(&mut self, reply: Reply<'_>) -> io::Result<()> {
         let mut bytes = serde_json::to_vec(&reply)?;
         bytes.push(b'\n');
-        self.output.write_all(&bytes)?;
-        self.output.flush()
+        crate::verified_runtime::write_and_flush(
+            &mut self.output,
+            |writer| {
+                let result = writer.write_all(&bytes);
+                (writer, result)
+            },
+            |writer| {
+                let result = writer.flush();
+                (writer, result)
+            },
+        )
+        .1
     }
 
+    // verus-boundary 637d732f51200ef14d9ba305ef9395834a5e76919d16de1898285b3e3579ffa8 Sends the terminal error records and passes delivery to delivery_status.
     fn finish(&mut self, errors: &[ErrorRecord]) -> io::Result<u8> {
         delivery_status(errors, self.send(Reply::Finished(errors)))
     }
 
+    // verus-boundary 8f6369ccec9b5133fe2f6f2d526dabf6f8e3db6497f11ed2666592d66beb3bfb Provides a channel round trip and native OS error constructors to acknowledged.
     fn publish(&mut self, reply: Reply<'_>) -> io::Result<()> {
         acknowledged(
             self.send(reply),
@@ -157,24 +181,28 @@ struct ExplicitSink<R, W>(Arc<Mutex<Channel<R, W>>>);
 
 #[cfg(not(verus_keep_ghost))]
 impl<R: BufRead, W: Write> Write for ExplicitSink<R, W> {
+    // verus-boundary 82e59c27d99571a257255c76011c824c10ba721b6f3d2fc66f214ae38829fa49 Converts trace bytes to UTF-8 and sends the writer request through the shared channel lock.
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let record = std::str::from_utf8(bytes).map_err(io::Error::other)?;
         self.0.lock().unwrap().publish(Reply::Write(record))?;
         Ok(bytes.len())
     }
 
+    // verus-boundary 0f1b6185c1e83854a6684929a182c72b385f3cff68fb0afaf430589bd82f2de7 Sends the flush request under the channel mutex and waits for acknowledgment.
     fn flush(&mut self) -> io::Result<()> {
         self.0.lock().unwrap().publish(Reply::Flush)
     }
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 68ca496a034aa75b3ba0f20b2a354a636fc4ba4dae5588c2fa8e9bc6c2bd2968 Instantiates the tracing-tunnel receiver with the native default registries.
 pub(super) fn receiver() -> TracingEventReceiver {
     TracingEventReceiver::new(Default::default(), Default::default(), Default::default())
 }
 
 /// Use the OS writer so a lost stdout is reported even for a read-only descriptor.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary c119cdeb42e52ca0fe72711012a8117b1022955daa49fddf0cc15ea4fccf9f9a Duplicates the caller's file descriptor and supplies its buffered writer to the channel.
 pub fn serve_to_fd(
     root: Option<&Path>,
     producer: &str,
@@ -188,6 +216,7 @@ pub fn serve_to_fd(
 /// Replay producer events and deliver the recorded errors in the final reply.
 /// After that reply is flushed, return status 0 for success or 2 for recorded errors.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary bfec730d232db653713f535247f6650ea204a6b861262d5b9039c382b4f5efc1 Replays the wire event stream through the tracing subscriber and supplies protocol and logger errors to ordered_errors.
 pub fn serve(
     root: Option<&Path>,
     producer: &str,

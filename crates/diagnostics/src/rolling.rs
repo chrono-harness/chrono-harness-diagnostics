@@ -278,11 +278,13 @@ struct Generation {
 pub use crate::verified_runtime::ExpiredLogs;
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 767a023796a91c43fc6838b830696a92378c608047731cd4f0b93bc13207c355 Constructs an InvalidInput io::Error carrying the caller's message.
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary e6f89ee414c4b86047ec1caeec1657c11738678f3a99565fa3167d2519ca8410 Reads the OS clock and propagates SystemTimeError on a pre-epoch observation.
 pub(crate) fn unix_seconds() -> io::Result<u64> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -291,6 +293,7 @@ pub(crate) fn unix_seconds() -> io::Result<u64> {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary d5102311a6e0f2fb912e5993801aad7d209f5fc723e5bbb7b90495a1453b6b29 Passes symlink metadata and native NotFound observations into regular_member.
 fn regular(path: &Path) -> io::Result<bool> {
     crate::verified_rolling::regular_member(
         fs::symlink_metadata(path).map(|metadata| metadata.is_file()),
@@ -308,10 +311,12 @@ fn regular(path: &Path) -> io::Result<bool> {
 impl RollingFile {
     /// `directory` is exclusively adopted for this program-owned log family.
     /// `max_files` includes the current file. Existing excess members are retired on open.
+    // verus-boundary 54b8d16ee989b42cc2f7acd832884f2f49d5c31d1dd717753e1d7f8e46727344 Opens the caller's adopted path without an age window via open_with_window.
     pub fn open(directory: &Path, max_bytes: u64, max_files: usize) -> io::Result<Self> {
         Self::open_with_window(directory, max_bytes, max_files, None)
     }
 
+    // verus-boundary a1d777fb62216b749685b8305a9fdfb2bd9bbb651d78adab170bd995c58709b6 Applies valid_bounds and retention_window_valid to directory creation and supplies locked filesystem calls to adopt_members.
     pub(crate) fn open_with_window(
         directory: &Path,
         max_bytes: u64,
@@ -347,6 +352,7 @@ impl RollingFile {
     }
 
     // Walk explicit components only; never follow a directory alias during disposal.
+    // verus-boundary 4d34b4e314d3701493d429195fca77b762d105b34b803d3673e0a615ab267a77 Walks native path components and supplies creation and metadata observations to visit_directory and finish_directory_create.
     fn check_directory(directory: &Path, create: bool) -> io::Result<bool> {
         use crate::verified_rolling::{finish_directory_create, regular_member, visit_directory};
 
@@ -371,10 +377,12 @@ impl RollingFile {
         Ok(true)
     }
 
+    // verus-boundary e0653fb67b17014618d2cde62bc77365dd0370a6c9d9cd79d532c240036d1925 Resolves a slot relative to the writer's adopted directory.
     fn path(&self, index: usize) -> PathBuf {
         Self::member(&self.directory, index)
     }
 
+    // verus-boundary eca603bdf75e32c05f839acb3aa5804b637bcf99cc3da292e11e790bbbbfcb7f Encodes the active or numbered JSONL member name in a native PathBuf.
     fn member(directory: &Path, index: usize) -> PathBuf {
         directory.join(if index == 0 {
             "runtime.jsonl".into()
@@ -383,6 +391,7 @@ impl RollingFile {
         })
     }
 
+    // verus-boundary b4bbfc72eb49746961642f602390016883b5bd7e549aba3fcdb76520be319b2e Opens a separate OS file description and acquires the family lock.
     fn lock(&self) -> io::Result<File> {
         let path = self.directory.join("runtime.lock");
         regular(&path)?;
@@ -397,6 +406,7 @@ impl RollingFile {
         Ok(file)
     }
 
+    // verus-boundary 570c92f205e660e3df043c01be8919168e4a5c03d830e3d637fff550c0a8b537 Supplies symlink metadata, remove and rename calls to rotate_members while holding the family lock.
     fn rotate(&self) -> io::Result<()> {
         crate::verified_rolling::rotate_members(
             (),
@@ -408,6 +418,7 @@ impl RollingFile {
         .1
     }
 
+    // verus-boundary ef04f865a2472d6640a6ce5a5f14e53159e16a0b2a706900d8bf7395e1a13b28 Reads a bounded header and applies generation_header_kind before Serde decoding.
     fn generation(file: &File) -> io::Result<Option<Generation>> {
         use crate::verified_rolling::{HeaderKind, generation_header_kind};
 
@@ -425,6 +436,7 @@ impl RollingFile {
         }
     }
 
+    // verus-boundary 937d6d5509cd5d95fe86cf6b1f43bd5b69b1fcff0fe46bb8fa46a265bf2a0928 Reads staged bytes and removes the path only after staged_deadline and staged_header_matches recognize the writer prefix.
     fn clear_pending(directory: &Path) -> io::Result<()> {
         let path = directory.join("runtime.pending");
         if regular(&path)? {
@@ -448,6 +460,7 @@ impl RollingFile {
         Ok(())
     }
 
+    // verus-boundary 9921fb453d365b1124b35f655b29f6b820b0dbc84cc808810bbac69e46e3ce45 Serializes the generation schema and deadline as a newline-terminated JSON record.
     fn generation_header(deadline: u64) -> io::Result<Vec<u8>> {
         let generation = Generation {
             schema: GENERATION_SCHEMA.into(),
@@ -458,6 +471,7 @@ impl RollingFile {
         Ok(header)
     }
 
+    // verus-boundary 9eccb82bed8e167fb1e9768fe6f2e6bf12a4e35570e173f68cf82dbc32db7e15 Supplies file metadata to generation_action and performs its requested removal, rotation or append under the writer lock.
     fn write_expiring(&self, bytes: &[u8], keep: u64) -> io::Result<usize> {
         let now = unix_seconds()?;
         let deadline = generation_deadline(now, keep)
@@ -474,23 +488,21 @@ impl RollingFile {
         let path = self.path(0);
         if regular(&path)? {
             let file = OpenOptions::new().read(true).append(true).open(&path)?;
-            let generation = Self::generation(&file)?;
-            if let Some(generation) = generation {
-                if generation_expired(generation.deadline, now) {
-                    fs::remove_file(&path)?;
-                } else if !crate::verified_rolling::needs_rotation(
-                    file.metadata()?.len(),
-                    self.max_bytes,
-                    bytes.len() as u64,
-                ) {
+            use crate::verified_rolling::writing::{GenerationAction, generation_action};
+            match generation_action(
+                Self::generation(&file)?.map(|generation| generation.deadline),
+                now,
+                self.max_bytes,
+                bytes.len() as u64,
+                || file.metadata().map(|metadata| metadata.len()),
+            )? {
+                GenerationAction::Remove => fs::remove_file(&path)?,
+                GenerationAction::Rotate => self.rotate()?,
+                GenerationAction::Append => {
                     (&file).write_all(bytes)?;
                     (&file).flush()?;
                     return Ok(bytes.len());
-                } else {
-                    self.rotate()?;
                 }
-            } else {
-                self.rotate()?;
             }
         }
         // This exact staging name holds only the generation header. A failed
@@ -508,6 +520,7 @@ impl RollingFile {
         Ok(bytes.len())
     }
 
+    // verus-boundary f10a8df93a0988b004510e50cb1732b462a57bcefba2c7edb0343d2d4a841f45 Supplies try_lock and the directory scan to with_expiry_lock and records per-path OS errors.
     pub(crate) fn expire(
         directory: &Path,
         observed: u64,
@@ -542,6 +555,7 @@ impl RollingFile {
         })
     }
 
+    // verus-boundary 027a7c4a7a7b099302642af0cf4c2ce3fbd54245cbbc5b85103b79c27a9c9639 Provides opened and current metadata for legacy_expiry and expiration_identity before unlinking the same expired member.
     fn expire_member(
         path: &Path,
         observed: u64,
@@ -611,6 +625,7 @@ impl RollingFile {
         Ok(())
     }
 
+    // verus-boundary 618d8dd4e503fd87de838498972ea1fea7195895a8019f4cc6172d79ea6018b2 Rewinds the native file and supplies bounded line reads and Serde decoding to scan_legacy_rows.
     fn complete_legacy_log(mut file: &File, length: u64) -> io::Result<bool> {
         use std::io::Seek;
 
@@ -635,20 +650,23 @@ impl RollingFile {
 
 #[cfg(not(verus_keep_ghost))]
 impl Write for RollingFile {
+    // verus-boundary 16790b339012642fb45f85acad1a05cff14d8e070ea28f6446b6dc727a057291 Acquires the OS lock and applies write_route and needs_rotation before reopening the active file for append.
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.is_empty() {
-            return Ok(0);
-        }
-        if !crate::verified_rolling::record_fits(bytes.len() as u64, self.max_bytes) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "log record exceeds max_bytes; record was not written",
-            ));
+        use crate::verified_rolling::writing::{WriteRoute, write_route};
+        match write_route(bytes.len() as u64, self.max_bytes, self.keep_seconds) {
+            WriteRoute::Empty => return Ok(0),
+            WriteRoute::Reject => {
+                return Err(invalid(
+                    "log record exceeds max_bytes; record was not written",
+                ));
+            }
+            WriteRoute::Expiring(seconds) => {
+                let _lock = self.lock()?;
+                return self.write_expiring(bytes, seconds);
+            }
+            WriteRoute::Plain => {}
         }
         let _lock = self.lock()?;
-        if let Some(keep_seconds) = self.keep_seconds {
-            return self.write_expiring(bytes, keep_seconds);
-        }
         let path = self.path(0);
         let length = if regular(&path)? {
             fs::metadata(&path)?.len()
@@ -666,6 +684,7 @@ impl Write for RollingFile {
         Ok(bytes.len())
     }
 
+    // verus-boundary 59b864887d118afab03a745e4e66878bb5f8ed718132c9e84d489cfba16b98b1 Implements std::io::Write with no persistent buffer because each write flushes its own file.
     fn flush(&mut self) -> io::Result<()> {
         // There is no userspace buffer or persistent file handle. No fsync claim is made.
         Ok(())

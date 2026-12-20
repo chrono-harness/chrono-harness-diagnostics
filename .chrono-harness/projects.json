@@ -158,6 +158,14 @@
             "commit": "d8ac11accc6e2977d3f2b528d81cca437b47f18f"
           }
         },
+        "contracts": {
+          "operation": "validate.diagnostics-contracts",
+          "tool": "chrono-judge-registration",
+          "argv": [
+            "rust-contracts",
+            ".chrono-harness/config.json"
+          ]
+        },
         "execute": {
           "operation": "diagnostics.owner-check",
           "tool": "bash",

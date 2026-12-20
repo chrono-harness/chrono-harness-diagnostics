@@ -125,6 +125,54 @@ pub fn record_fits(record_bytes: u64, max_bytes: u64) -> (fits: bool)
     record_bytes <= max_bytes
 }
 
+}
+
+pub(crate) mod writing {
+    use super::*;
+    verus! {
+    pub enum WriteRoute { Empty, Reject, Expiring(u64), Plain }
+
+    pub(crate) fn write_route(bytes: u64, limit: u64, keep: Option<u64>) -> (route: WriteRoute)
+        ensures route == if bytes == 0 { WriteRoute::Empty }
+            else if bytes > limit { WriteRoute::Reject }
+            else { match keep { Some(n) => WriteRoute::Expiring(n), None => WriteRoute::Plain } },
+    {
+        if bytes == 0 { return WriteRoute::Empty; }
+        if !record_fits(bytes, limit) { return WriteRoute::Reject; }
+        match keep { Some(n) => WriteRoute::Expiring(n), None => WriteRoute::Plain }
+    }
+
+    pub enum GenerationAction { Remove, Rotate, Append }
+
+    /// Only a live, adopted generation needs a metadata read.
+    pub(crate) fn generation_action<E, F>(
+        deadline: Option<u64>, now: u64, limit: u64, bytes: u64, length: F,
+    ) -> (out: Result<GenerationAction, E>)
+        where F: FnOnce() -> Result<u64, E>,
+        requires bytes <= limit, length.requires(()),
+        ensures match deadline {
+            None => out == Ok::<_, E>(GenerationAction::Rotate),
+            Some(end) => if end <= now { out == Ok::<_, E>(GenerationAction::Remove) }
+                else { match out {
+                    Err(e) => length.ensures((), Err::<u64, E>(e)),
+                    Ok(action) => exists|n: u64| #[trigger] length.ensures((), Ok::<u64, E>(n))
+                        && action == if n as int + bytes as int > limit as int {
+                            GenerationAction::Rotate
+                        } else { GenerationAction::Append },
+                } },
+        },
+    {
+        let Some(end) = deadline else { return Ok(GenerationAction::Rotate); };
+        if owner::generation_expired(end, now) { return Ok(GenerationAction::Remove); }
+        let n = length()?;
+        if needs_rotation(n, limit, bytes) { Ok(GenerationAction::Rotate) }
+        else { Ok(GenerationAction::Append) }
+    }
+
+    }
+}
+
+verus! {
 /// 用减法实现数学整数的完整长度和比较，避免实际 u64 加法溢出。
 pub fn needs_rotation(length: u64, max_bytes: u64, record_bytes: u64) -> (rotate: bool)
     requires record_bytes <= max_bytes,
