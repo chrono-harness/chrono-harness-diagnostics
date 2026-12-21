@@ -549,8 +549,8 @@ impl RollingFile {
             Err(fs::TryLockError::Error(error)) => Err(error),
         };
         crate::verified_runtime::with_expiry_lock(acquired, |_guard| {
-            let pending = Self::clear_pending(directory)
-                .map_err(|error| format!("runtime.pending: {error}"));
+            let pending =
+                Self::clear_pending(directory).map_err(|error| format!("runtime.pending: {error}"));
             crate::verified_runtime::sweep_members(pending, MAX_FILES, |index| {
                 let path = Self::member(directory, index);
                 Self::expire_member(&path, observed, keep_seconds)
