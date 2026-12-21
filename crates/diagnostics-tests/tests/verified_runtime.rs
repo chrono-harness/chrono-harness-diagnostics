@@ -206,6 +206,48 @@ fn missing_and_rejected_policy_preserve_the_original_sink_and_error() {
     }
 }
 
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn command_requires_the_full_name_and_exact_arguments() {
+    use policy::Command;
+    proof {
+        reveal_strlit("--version"); is_ascii_spec_bytes("--version");
+        reveal_strlit("expire-logs-v1"); is_ascii_spec_bytes("expire-logs-v1");
+        reveal_strlit("trace-events-v1"); is_ascii_spec_bytes("trace-events-v1");
+        reveal_strlit("cli-events-v1"); is_ascii_spec_bytes("cli-events-v1");
+        reveal_strlit("cli-events-v1x"); is_ascii_spec_bytes("cli-events-v1x");
+        reveal_strlit(""); is_ascii_spec_bytes("");
+        reveal_strlit("--sink-only"); is_ascii_spec_bytes("--sink-only");
+        reveal_strlit("--sink-only/"); is_ascii_spec_bytes("--sink-only/");
+    }
+    let version = [0u8];
+    let expiry = [0u8, 11];
+    let trace = [0u8, 11, 12];
+    let events = [0u8, 11, 12, 13, 14];
+    expect(matches!(policy::command("--version", &version), Command::Version));
+    expect(matches!(policy::command("--version", &expiry), Command::Usage));
+    expect(matches!(policy::command("expire-logs-v1", &trace), Command::Usage));
+    expect(matches!(policy::command("trace-events-v1", &expiry), Command::Usage));
+    expect(matches!(policy::command("cli-events-v1", &trace), Command::Usage));
+    expect(matches!(policy::command("cli-events-v1x", &events), Command::Usage));
+    expect(matches!(policy::command("", &version), Command::Usage));
+    match policy::command("expire-logs-v1", &expiry) {
+        Command::Expire(root) => expect(*root == 11),
+        _ => expect(false),
+    }
+    match policy::command("trace-events-v1", &trace) {
+        Command::Trace(root, producer) => expect(*root == 11 && *producer == 12),
+        _ => expect(false),
+    }
+    match policy::command("cli-events-v1", &events) {
+        Command::Events(root, producer, op, pid) =>
+            expect(*root == 11 && *producer == 12 && *op == 13 && *pid == 14),
+        _ => expect(false),
+    }
+    expect(!policy::trace_uses_policy(Some("--sink-only")));
+    expect(policy::trace_uses_policy(Some("--sink-only/")));
+    expect(policy::trace_uses_policy(None));
+}
+
 fn sweep_guard(guard: usize) -> (report: policy::ExpiredLogs)
     ensures report.removed == guard, report.legacy == 3, !report.busy, report.errors.len() == 0,
 {
