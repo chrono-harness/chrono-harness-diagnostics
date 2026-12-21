@@ -104,11 +104,12 @@ mod native {
         for v in ["1", "1..3", "1.2.3-rc", "1.2.3.4", "1.2.+3", "1.2.3\r"] {
             assert!(!version(&format!("chrono-diagnostics {v}")));
         }
-        for (output, wanted) in [
-            ("null\n", true),
-            ("null\n\n", true),
-            ("null ", false),
-            ("true", false),
+        for (code, output, wanted) in [
+            (0, "null\n", true),
+            (2, "null\n", false),
+            (0, "null\n\n", true),
+            (0, "null ", false),
+            (0, "true", false),
         ] {
             let mut calls = 0;
             let result = exercise(Path::new("/program"), Path::new("/logs"), &mut |cmd| {
@@ -122,7 +123,7 @@ mod native {
                         cmd.get_args().collect::<Vec<_>>(),
                         ["expire-logs-v1", "/logs"]
                     );
-                    Ok((0, output.as_bytes().to_vec(), vec![]))
+                    Ok((code, output.as_bytes().to_vec(), vec![]))
                 }
             });
             assert_eq!(calls, 2);
