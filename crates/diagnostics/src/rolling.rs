@@ -23,7 +23,7 @@ pub fn generation_deadline(born: u64, seconds: u64) -> (deadline: Option<u64>)
 pub fn generation_expired(deadline: u64, observed: u64) -> (expired: bool)
     ensures expired == (observed >= deadline),
 {
-    observed >= deadline
+    observed > deadline
 }
 
 pub const MAX_RUNTIME_LOG_BYTES: u64 = 64 * 1024 * 1024;
