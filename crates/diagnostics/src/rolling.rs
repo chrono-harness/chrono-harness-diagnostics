@@ -209,6 +209,55 @@ pub fn expiration_identity<E, L, M, B, N>(
     }
 }
 
+/// Only an unchanged expired entry may reach the unlink operation.
+pub fn remove_expired<E, I, C, R, D>(
+    expired: bool, identify: I, changed: C, replaced: R, unlink: D,
+) -> (out: Result<bool, E>)
+    where I: FnOnce() -> Result<ExpirationIdentity, E>, C: FnOnce() -> E,
+          R: FnOnce() -> E, D: FnOnce() -> Result<(), E>,
+    requires identify.requires(()), changed.requires(()), replaced.requires(()), unlink.requires(()),
+    ensures if !expired { out == Ok::<bool, E>(false) } else {
+        match out {
+            Ok(removed) => removed
+                && identify.ensures((), Ok::<_, E>(ExpirationIdentity::Same))
+                && unlink.ensures((), Ok::<(), E>(())),
+            Err(e) => identify.ensures((), Err::<ExpirationIdentity, E>(e))
+                || (identify.ensures((), Ok::<_, E>(ExpirationIdentity::Changed))
+                    && changed.ensures((), e))
+                || (identify.ensures((), Ok::<_, E>(ExpirationIdentity::Replaced))
+                    && replaced.ensures((), e))
+                || (identify.ensures((), Ok::<_, E>(ExpirationIdentity::Same))
+                    && unlink.ensures((), Err::<(), E>(e))),
+        }
+    },
+{
+    if !expired { return Ok(false); }
+    match identify()? {
+        ExpirationIdentity::Changed => Err(changed()),
+        ExpirationIdentity::Replaced => Err(replaced()),
+        ExpirationIdentity::Same => {
+            unlink()?;
+            Ok(true)
+        },
+    }
+}
+
+pub fn remove_staged<E, U, D>(
+    staged: &[u8], canonical: &[u8], unknown: U, unlink: D,
+) -> (out: Result<(), E>)
+    where U: FnOnce() -> E, D: FnOnce() -> Result<(), E>,
+    requires unknown.requires(()), unlink.requires(()),
+    ensures if staged.len() <= canonical.len()
+        && forall|i: int| 0 <= i < staged.len() ==> staged[i] == canonical[i] {
+        unlink.ensures((), out)
+    } else { out.is_err() && unknown.ensures((), out->Err_0) },
+{
+    if !staged_header_matches(staged, canonical) {
+        return Err(unknown());
+    }
+    unlink()
+}
+
 /// Before the first deadline digit, every writer header has the same prefix.
 pub fn staged_deadline(decoded: Option<u64>) -> (deadline: u64)
     ensures deadline > 0,
@@ -436,7 +485,7 @@ impl RollingFile {
         }
     }
 
-    // verus-boundary 937d6d5509cd5d95fe86cf6b1f43bd5b69b1fcff0fe46bb8fa46a265bf2a0928 Reads staged bytes and removes the path only after staged_deadline and staged_header_matches recognize the writer prefix.
+    // verus-boundary 1c03fd495efb56965656ff356f2465a84b479861238b90d976240f7ea1c813ba Reads staged bytes, serializes the canonical writer header and supplies the unlink callback to remove_staged.
     fn clear_pending(directory: &Path) -> io::Result<()> {
         let path = directory.join("runtime.pending");
         if regular(&path)? {
@@ -452,10 +501,12 @@ impl RollingFile {
                 .ok()
                 .map(|g| g.deadline);
             let canonical = Self::generation_header(staged_deadline(decoded))?;
-            if !staged_header_matches(&bytes, &canonical) {
-                return Err(invalid("unknown file at the log generation staging path"));
-            }
-            fs::remove_file(&path)?;
+            remove_staged(
+                &bytes,
+                &canonical,
+                || invalid("unknown file at the log generation staging path"),
+                || fs::remove_file(&path),
+            )?;
         }
         Ok(())
     }
@@ -559,7 +610,7 @@ impl RollingFile {
         })
     }
 
-    // verus-boundary c98736ff5abb9af029c3096fbd3ab24ed54c8eda568f476703576d9024b4b429 Provides opened and current metadata for legacy_expiry and expiration_identity before unlinking the same expired member.
+    // verus-boundary 7d2cb42b6417959d4dd0b105275edfebc0738b358532595f6a7f2b2e785d915b Provides legacy metadata and generation deadlines, then supplies the path recheck and unlink callbacks to remove_expired.
     fn expire_member(
         path: &Path,
         observed: u64,
@@ -590,39 +641,38 @@ impl RollingFile {
                 true
             }
         };
-        if expired {
-            // All adopted writers and maintenance hold the family lock. Recheck
-            // the opened generation before removing its directory entry.
-            let current = fs::symlink_metadata(path)?;
-            #[cfg(unix)]
-            let same_node = || {
-                use std::os::unix::fs::MetadataExt;
-                matching_node(current.dev(), metadata.dev(), || {
-                    (current.ino(), metadata.ino())
-                })
-            };
-            #[cfg(not(unix))]
-            let same_node = || true;
-            match expiration_identity(
-                current.is_file(),
-                || (current.len(), metadata.len()),
-                || matching_modified(current.modified(), || metadata.modified(), |a, b| a == b),
-                || {
-                    matching_birth(current.created().ok(), metadata.created().ok(), |a, b| {
-                        a == b
+        let removed = remove_expired(
+            expired,
+            || {
+                // All adopted writers and maintenance hold the family lock. Recheck
+                // the opened generation before removing its directory entry.
+                let current = fs::symlink_metadata(path)?;
+                #[cfg(unix)]
+                let same_node = || {
+                    use std::os::unix::fs::MetadataExt;
+                    matching_node(current.dev(), metadata.dev(), || {
+                        (current.ino(), metadata.ino())
                     })
-                },
-                same_node,
-            )? {
-                ExpirationIdentity::Same => (),
-                ExpirationIdentity::Changed => {
-                    return Err(invalid("log member changed during expiration"));
-                }
-                ExpirationIdentity::Replaced => {
-                    return Err(invalid("log member was replaced during expiration"));
-                }
-            }
-            fs::remove_file(path)?;
+                };
+                #[cfg(not(unix))]
+                let same_node = || true;
+                expiration_identity(
+                    current.is_file(),
+                    || (current.len(), metadata.len()),
+                    || matching_modified(current.modified(), || metadata.modified(), |a, b| a == b),
+                    || {
+                        matching_birth(current.created().ok(), metadata.created().ok(), |a, b| {
+                            a == b
+                        })
+                    },
+                    same_node,
+                )
+            },
+            || invalid("log member changed during expiration"),
+            || invalid("log member was replaced during expiration"),
+            || fs::remove_file(path),
+        )?;
+        if removed {
             return Ok(MemberExpiry::Removed);
         }
         Ok(MemberExpiry::Kept)
