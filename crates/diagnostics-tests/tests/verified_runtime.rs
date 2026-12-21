@@ -248,6 +248,16 @@ fn command_requires_the_full_name_and_exact_arguments() {
     expect(policy::trace_uses_policy(None));
 }
 
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn host_root_uses_the_value_of_the_first_complete_pair() {
+    let marker = |word: &u8| -> (yes: bool) ensures yes == (*word == 1), { *word == 1 };
+    expect(policy::host_root_index(&[], marker).is_none());
+    expect(policy::host_root_index(&[1u8], marker).is_none());
+    expect(policy::host_root_index(&[0u8, 1], marker).is_none());
+    expect(policy::host_root_index(&[1u8, 0, 1, 5], marker) == Some(1usize));
+    expect(policy::host_root_index(&[0u8, 1, 1], marker) == Some(2usize));
+}
+
 fn sweep_guard(guard: usize) -> (report: policy::ExpiredLogs)
     ensures report.removed == guard, report.legacy == 3, !report.busy, report.errors.len() == 0,
 {
@@ -860,4 +870,34 @@ fn output_exit_keeps_the_original_status_or_reports_failure(code: u8, reason: u6
     let failed = policy::cli::output_exit(Err::<u8, u64>(reason));
     assert(completed == code && failed == 2);
 }
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn rejected_policy_skips_work_and_selected_policy_runs_it_once() {
+    use std::cell::Cell;
+
+    for (setup, expected, counts) in [
+        (Err(7u8), Err(7), (0, 0)),
+        (Ok(None), Ok(5), (0, 1)),
+        (Ok(Some(9)), Ok(5), (1, 1)),
+    ] {
+        let started = Cell::new(0);
+        let runs = Cell::new(0);
+        let result = policy::use_policy(
+            setup,
+            || {
+                runs.set(runs.get() + 1);
+                Ok(5)
+            },
+            |logger, work| {
+                assert_eq!(logger, 9);
+                started.set(started.get() + 1);
+                work()
+            },
+            |work| work(),
+        );
+        assert_eq!(result, expected);
+        assert_eq!((started.get(), runs.get()), counts);
+    }
 }

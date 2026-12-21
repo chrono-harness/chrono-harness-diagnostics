@@ -120,6 +120,31 @@ pub fn trace_uses_policy(root: Option<&str>) -> (use_policy: bool)
     match root { Some(path) => !text_is(path, "--sink-only"), None => true }
 }
 
+/// Only a marker followed by another argument is a complete pair.
+pub fn host_root_index<T, F>(args: &[T], marker: F) -> (out: Option<usize>)
+    where F: Fn(&T) -> bool,
+    requires forall|arg: &T| marker.requires((arg,)),
+    ensures match out {
+        Some(pos) => 0 < pos < args.len()
+            && marker.ensures((&args[(pos - 1) as int],), true)
+            && forall|i: int| 0 <= i < pos - 1 ==> marker.ensures((&args[i],), false),
+        None => forall|i: int| 0 <= i < args.len() - 1 ==> marker.ensures((&args[i],), false),
+    },
+{
+    if args.len() < 2 { return None; }
+    let mut pos = 1usize;
+    while pos < args.len()
+        invariant 1 <= pos <= args.len(),
+            forall|arg: &T| marker.requires((arg,)),
+            forall|i: int| 0 <= i < pos - 1 ==> marker.ensures((&args[i],), false),
+        decreases args.len() - pos,
+    {
+        if marker(&args[pos - 1]) { return Some(pos); }
+        pos += 1;
+    }
+    None
+}
+
 pub fn chinese_locale(text: &str) -> (selected: bool)
     ensures selected == (text.spec_bytes() == "zh".spec_bytes()
         || text.spec_bytes() == "zh-CN".spec_bytes() || has_prefix(text, "zh_CN")),
