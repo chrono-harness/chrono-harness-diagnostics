@@ -532,6 +532,42 @@ fn idle_runtime_logs_expire_at_their_creation_deadline() {
 
 #[cfg(not(verus_keep_ghost))]
 #[test]
+fn maintenance_keeps_error_order_and_reaches_the_last_member() {
+    let fixture = Fixture::new();
+    fixture.policy(4096, 3, "info");
+    let config = fixture.0.join(runtime::CONFIG_PATH);
+    let mut policy: Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+    policy["keep_seconds"] = json!(86400);
+    fs::write(config, serde_json::to_vec(&policy).unwrap()).unwrap();
+    let directory = fixture.0.join(".chrono-harness/state/logs");
+    fs::create_dir_all(&directory).unwrap();
+    fs::File::create(directory.join("runtime.lock")).unwrap();
+    let pending = directory.join("runtime.pending");
+    fs::write(&pending, b"unknown").unwrap();
+    let first = directory.join("runtime.jsonl");
+    let next = directory.join("runtime.2.jsonl");
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&next).unwrap();
+    let legacy = directory.join("runtime.1.jsonl");
+    fs::write(&legacy, b"old\n").unwrap();
+    let last = directory.join("runtime.63.jsonl");
+    fs::write(&last, b"{\"schema\":\"chrono-runtime-log-generation/v1\",\"deadline\":1}\n").unwrap();
+
+    let report = runtime::maintain_at(&fixture.0, 1).unwrap().unwrap();
+    assert!(!report.busy);
+    assert_eq!((report.removed, report.legacy), (1, 1));
+    assert_eq!(report.errors.len(), 3, "{:?}", report.errors);
+    assert!(report.errors[0].starts_with("runtime.pending: "));
+    assert!(report.errors[1].starts_with(&format!("{}: ", first.display())));
+    assert!(report.errors[2].starts_with(&format!("{}: ", next.display())));
+    assert_eq!(fs::read(pending).unwrap(), b"unknown");
+    assert_eq!(fs::read(legacy).unwrap(), b"old\n");
+    assert!(first.is_dir() && next.is_dir());
+    assert!(!last.try_exists().unwrap());
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
 fn both_cleanup_paths_preserve_unknown_staging_bytes() {
     let fixture = Fixture::new();
     fixture.policy(4096, 3, "info");

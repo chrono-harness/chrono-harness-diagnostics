@@ -529,7 +529,7 @@ impl RollingFile {
         )
     }
 
-    // verus-boundary f10a8df93a0988b004510e50cb1732b462a57bcefba2c7edb0343d2d4a841f45 Supplies try_lock and the directory scan to with_expiry_lock and records per-path OS errors.
+    // verus-boundary 0f9a3d4025ea4fa4c26070ece43a08261bde52be171687905a5e56c387817941 Supplies the family lock, pending result and per-path file operations to with_expiry_lock and sweep_members.
     pub(crate) fn expire(
         directory: &Path,
         observed: u64,
@@ -549,30 +549,25 @@ impl RollingFile {
             Err(fs::TryLockError::Error(error)) => Err(error),
         };
         crate::verified_runtime::with_expiry_lock(acquired, |_guard| {
-            let mut result = ExpiredLogs::default();
-            if let Err(error) = Self::clear_pending(directory) {
-                result.errors.push(format!("runtime.pending: {error}"));
-            }
-            for index in 0..MAX_FILES {
+            let pending = Self::clear_pending(directory)
+                .map_err(|error| format!("runtime.pending: {error}"));
+            crate::verified_runtime::sweep_members(pending, MAX_FILES, |index| {
                 let path = Self::member(directory, index);
-                if let Err(error) = Self::expire_member(&path, observed, keep_seconds, &mut result)
-                {
-                    result.errors.push(format!("{}: {error}", path.display()));
-                }
-            }
-            result
+                Self::expire_member(&path, observed, keep_seconds)
+                    .map_err(|error| format!("{}: {error}", path.display()))
+            })
         })
     }
 
-    // verus-boundary 027a7c4a7a7b099302642af0cf4c2ce3fbd54245cbbc5b85103b79c27a9c9639 Provides opened and current metadata for legacy_expiry and expiration_identity before unlinking the same expired member.
+    // verus-boundary c98736ff5abb9af029c3096fbd3ab24ed54c8eda568f476703576d9024b4b429 Provides opened and current metadata for legacy_expiry and expiration_identity before unlinking the same expired member.
     fn expire_member(
         path: &Path,
         observed: u64,
         keep_seconds: u64,
-        result: &mut ExpiredLogs,
-    ) -> io::Result<()> {
+    ) -> io::Result<crate::verified_runtime::MemberExpiry> {
+        use crate::verified_runtime::MemberExpiry;
         if !regular(path)? {
-            return Ok(());
+            return Ok(MemberExpiry::Kept);
         }
         let file = File::open(path)?;
         let metadata = file.metadata()?;
@@ -590,8 +585,7 @@ impl RollingFile {
                 if !legacy_expiry(deadline, observed, length, || {
                     Self::complete_legacy_log(&file, length)
                 })? {
-                    result.legacy += 1;
-                    return Ok(());
+                    return Ok(MemberExpiry::Legacy);
                 }
                 true
             }
@@ -629,9 +623,9 @@ impl RollingFile {
                 }
             }
             fs::remove_file(path)?;
-            result.removed += 1;
+            return Ok(MemberExpiry::Removed);
         }
-        Ok(())
+        Ok(MemberExpiry::Kept)
     }
 
     // verus-boundary 618d8dd4e503fd87de838498972ea1fea7195895a8019f4cc6172d79ea6018b2 Rewinds the native file and supplies bounded line reads and Serde decoding to scan_legacy_rows.
