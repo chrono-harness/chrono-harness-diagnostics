@@ -241,6 +241,60 @@ fn legacy_inspection_stops_before_unneeded_io_and_decoding() {
 
 #[cfg(not(verus_keep_ghost))]
 #[test]
+fn unlink_runs_only_after_the_matching_expiration_observation() {
+    use owner::ExpirationIdentity::{Changed, Replaced, Same};
+    use std::cell::Cell;
+
+    for (due, identity, expected, calls) in [
+        (false, Ok(Same), Ok(false), 0),
+        (true, Err(1u8), Err(1), 1),
+        (true, Ok(Changed), Err(2), 1),
+        (true, Ok(Replaced), Err(3), 1),
+        (true, Ok(Same), Err(4), 2),
+    ] {
+        let observed = Cell::new(0);
+        let outcome = owner::remove_expired(
+            due,
+            || {
+                assert_eq!(observed.replace(1), 0);
+                identity
+            },
+            || 2,
+            || 3,
+            || {
+                assert_eq!(observed.replace(2), 1);
+                Err(4)
+            },
+        );
+        assert_eq!(outcome, expected);
+        assert_eq!(observed.get(), calls);
+    }
+    assert_eq!(
+        owner::remove_expired(true, || Ok(Same), || 2, || 3, || Ok(())),
+        Ok(true)
+    );
+    for (bytes, expected, removed) in [
+        (&b"ab"[..], Err(2), true),
+        (&b"ax"[..], Err(1), false),
+        (&b"abcd"[..], Err(1), false),
+    ] {
+        let mut attempted = false;
+        let result = owner::remove_staged(
+            bytes,
+            b"abc",
+            || 1,
+            || {
+                attempted = true;
+                Err(2)
+            },
+        );
+        assert_eq!(result, expected);
+        assert_eq!(attempted, removed);
+    }
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
 fn expiration_stops_reading_after_the_first_mismatch_or_error() {
     use std::cell::RefCell;
     // A later metadata read can fail. Its outcome must not replace an earlier
