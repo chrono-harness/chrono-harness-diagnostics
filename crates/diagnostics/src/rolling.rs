@@ -471,7 +471,7 @@ impl RollingFile {
         Ok(header)
     }
 
-    // verus-boundary 9eccb82bed8e167fb1e9768fe6f2e6bf12a4e35570e173f68cf82dbc32db7e15 Supplies file metadata to generation_action and performs its requested removal, rotation or append under the writer lock.
+    // verus-boundary 1e9f2707b33d2e81f8c3635931e241095362f373ff9915686454052f3ade2e4f Supplies locked generation metadata and staging calls, then passes the opened handle to append_record.
     fn write_expiring(&self, bytes: &[u8], keep: u64) -> io::Result<usize> {
         let now = unix_seconds()?;
         let deadline = generation_deadline(now, keep)
@@ -499,9 +499,7 @@ impl RollingFile {
                 GenerationAction::Remove => fs::remove_file(&path)?,
                 GenerationAction::Rotate => self.rotate()?,
                 GenerationAction::Append => {
-                    (&file).write_all(bytes)?;
-                    (&file).flush()?;
-                    return Ok(bytes.len());
+                    return Self::append_record(file, bytes);
                 }
             }
         }
@@ -515,9 +513,20 @@ impl RollingFile {
         file.write_all(&header)?;
         file.sync_all()?;
         fs::rename(pending, path)?;
-        file.write_all(bytes)?;
-        file.flush()?;
-        Ok(bytes.len())
+        Self::append_record(file, bytes)
+    }
+
+    // verus-boundary cf0da660d782f31bd8a8e96fe4e17a19faa64e5023a10f77abeb7eafa3f132f0 Supplies File write_all and flush on the locked writer's handle to writing::append_record.
+    fn append_record(file: File, bytes: &[u8]) -> io::Result<usize> {
+        crate::verified_rolling::writing::append_record(
+            file,
+            bytes.len(),
+            |mut file| {
+                file.write_all(bytes)?;
+                Ok(file)
+            },
+            |mut file| file.flush(),
+        )
     }
 
     // verus-boundary f10a8df93a0988b004510e50cb1732b462a57bcefba2c7edb0343d2d4a841f45 Supplies try_lock and the directory scan to with_expiry_lock and records per-path OS errors.
@@ -650,7 +659,7 @@ impl RollingFile {
 
 #[cfg(not(verus_keep_ghost))]
 impl Write for RollingFile {
-    // verus-boundary 16790b339012642fb45f85acad1a05cff14d8e070ea28f6446b6dc727a057291 Acquires the OS lock and applies write_route and needs_rotation before reopening the active file for append.
+    // verus-boundary 305c4e4b2c7a8b5e6f27b7bb01e8925f910c6fe8161e3abef63b87a3f91ae6a7 Holds the OS lock through open_for_append, rotation, reopen and append_record.
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         use crate::verified_rolling::writing::{WriteRoute, write_route};
         match write_route(bytes.len() as u64, self.max_bytes, self.keep_seconds) {
@@ -668,20 +677,16 @@ impl Write for RollingFile {
         }
         let _lock = self.lock()?;
         let path = self.path(0);
-        let length = if regular(&path)? {
-            fs::metadata(&path)?.len()
-        } else {
-            0
-        };
-        if crate::verified_rolling::needs_rotation(length, self.max_bytes, bytes.len() as u64) {
-            self.rotate()?;
-        }
-        // Reopen after acquiring the family lock so a different process's rotation cannot
-        // strand this writer on an old inode. Logger supplies one whole JSONL record.
-        let mut file = OpenOptions::new().append(true).create(true).open(path)?;
-        file.write_all(bytes)?;
-        file.flush()?;
-        Ok(bytes.len())
+        // Reopen under the lock after rotation to avoid appending to an old inode.
+        let file = crate::verified_rolling::writing::open_for_append(
+            regular(&path),
+            self.max_bytes,
+            bytes.len() as u64,
+            || fs::metadata(&path).map(|metadata| metadata.len()),
+            || self.rotate(),
+            || OpenOptions::new().append(true).create(true).open(&path),
+        )?;
+        Self::append_record(file, bytes)
     }
 
     // verus-boundary 59b864887d118afab03a745e4e66878bb5f8ed718132c9e84d489cfba16b98b1 Implements std::io::Write with no persistent buffer because each write flushes its own file.
