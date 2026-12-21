@@ -20,9 +20,11 @@ fn decimal(field:&[u8])->(ok:bool)
     }
     true
 }
-fn expired(reply:&String)->(ok:bool)
-    ensures ok == (reply@ == "null"@),
-{*reply=="null".to_string()}
+fn expired(code: i32, reply: &String) -> (ok: bool)
+    ensures ok == (code == 0 && reply@ == "null"@),
+{
+    code == 0 && *reply == "null".to_string()
+}
 }
 
 #[cfg(not(verus_keep_ghost))]
@@ -60,9 +62,10 @@ mod native {
         if !found || code != 0 {
             return Err("unexpected diagnostics version".into());
         }
-        let (_, out, err) = run(Command::new(binary).arg("expire-logs-v1").arg(temp))?;
+        let (code, out, err) = run(Command::new(binary).arg("expire-logs-v1").arg(temp))?;
         std::io::stderr().write_all(&err)?;
         if !expired(
+            code,
             &std::str::from_utf8(&out)?
                 .trim_end_matches('\n')
                 .to_string(),
