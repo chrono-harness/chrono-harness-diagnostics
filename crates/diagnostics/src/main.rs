@@ -71,14 +71,20 @@ fn message(english: &'static str, chinese: &'static str) -> &'static str {
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary 0429cf450d19e657b09b2029ac65cc1efd9e008b6b05b9e3eb2dca2fd145cd6a Decodes OS subcommands and parameters and transports the runtime result through output_exit and process ExitCode.
+// verus-boundary ddf0fbc04d831991383d164ca0afbd07a99a09bca49e3e96c77520cfedb5eae7 Supplies OS arguments to command and trace_uses_policy, decodes UTF-8 and PID, and maps runtime delivery to ExitCode.
 fn main() -> ExitCode {
+    use verified_runtime::Command;
+
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    let result = match arguments.as_slice() {
-        [version] if version == "--version" => publish(0, |stdout| {
+    let name = arguments
+        .first()
+        .and_then(|word| word.to_str())
+        .unwrap_or_default();
+    let result = match verified_runtime::command(name, &arguments) {
+        Command::Version => publish(0, |stdout| {
             writeln!(stdout, "chrono-diagnostics {}", env!("CARGO_PKG_VERSION"))
         }),
-        [command, root, producer, operation, pid] if command == "cli-events-v1" => {
+        Command::Events(root, producer, operation, pid) => {
             let parameters = producer.to_str().zip(operation.to_str()).zip(
                 pid.to_str()
                     .and_then(|value| value.parse::<std::num::NonZeroU32>().ok()),
@@ -104,7 +110,7 @@ fn main() -> ExitCode {
                 )
             })
         }
-        [command, root, producer] if command == "trace-events-v1" => {
+        Command::Trace(root, producer) => {
             let Some(producer) = producer.to_str() else {
                 eprintln!(
                     "{}",
@@ -115,11 +121,8 @@ fn main() -> ExitCode {
                 );
                 return ExitCode::from(2);
             };
-            let policy = if root == "--sink-only" {
-                None
-            } else {
-                Some(Path::new(root))
-            };
+            let policy =
+                verified_runtime::trace_uses_policy(root.to_str()).then(|| Path::new(root));
             let delivered = trace_events::serve_to_fd(
                 policy,
                 producer,
@@ -129,22 +132,20 @@ fn main() -> ExitCode {
             .inspect_err(|error| eprintln!("trace-events-v1: {error}"));
             return ExitCode::from(output_exit(delivered));
         }
-        [command, root] if command == "expire-logs-v1" => {
-            match runtime::maintain(Path::new(root)) {
-                Ok(result) => {
-                    let status = verified_runtime::expiry_exit(result.as_ref());
-                    publish(status, |stdout| {
-                        serde_json::to_writer(&mut *stdout, &result).map_err(io::Error::other)?;
-                        writeln!(stdout)
-                    })
-                }
-                Err(error) => {
-                    eprintln!("{error}");
-                    return ExitCode::from(2);
-                }
+        Command::Expire(root) => match runtime::maintain(Path::new(root)) {
+            Ok(result) => {
+                let status = verified_runtime::expiry_exit(result.as_ref());
+                publish(status, |stdout| {
+                    serde_json::to_writer(&mut *stdout, &result).map_err(io::Error::other)?;
+                    writeln!(stdout)
+                })
             }
-        }
-        _ => {
+            Err(error) => {
+                eprintln!("{error}");
+                return ExitCode::from(2);
+            }
+        },
+        Command::Usage => {
             eprintln!(
                 "{} chrono-diagnostics expire-logs-v1 ROOT | trace-events-v1 ROOT|--sink-only PRODUCER | cli-events-v1 ROOT PRODUCER OPERATION PID",
                 message("usage:", "用法：")

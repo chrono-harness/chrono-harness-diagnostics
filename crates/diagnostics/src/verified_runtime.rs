@@ -77,6 +77,49 @@ fn text_is(text: &str, literal: &str) -> (same: bool)
     true
 }
 
+pub enum Command<'a, T> {
+    Version,
+    Events(&'a T, &'a T, &'a T, &'a T),
+    Trace(&'a T, &'a T),
+    Expire(&'a T),
+    Usage,
+}
+
+/// Borrow the original OS arguments. Only the command name needs textual decoding here.
+pub fn command<'a, T>(name: &str, args: &'a [T]) -> (out: Command<'a, T>)
+    ensures out == (
+        if args.len() == 1 && name.spec_bytes() == "--version".spec_bytes() {
+            Command::Version
+        } else if args.len() == 5 && name.spec_bytes() == "cli-events-v1".spec_bytes() {
+            Command::Events(&args[1], &args[2], &args[3], &args[4])
+        } else if args.len() == 3 && name.spec_bytes() == "trace-events-v1".spec_bytes() {
+            Command::Trace(&args[1], &args[2])
+        } else if args.len() == 2 && name.spec_bytes() == "expire-logs-v1".spec_bytes() {
+            Command::Expire(&args[1])
+        } else { Command::Usage }),
+{
+    if args.len() == 1 && text_is(name, "--version") {
+        Command::Version
+    } else if args.len() == 5 && text_is(name, "cli-events-v1") {
+        Command::Events(&args[1], &args[2], &args[3], &args[4])
+    } else if args.len() == 3 && text_is(name, "trace-events-v1") {
+        Command::Trace(&args[1], &args[2])
+    } else if args.len() == 2 && text_is(name, "expire-logs-v1") {
+        Command::Expire(&args[1])
+    } else {
+        Command::Usage
+    }
+}
+
+pub fn trace_uses_policy(root: Option<&str>) -> (use_policy: bool)
+    ensures use_policy == match root {
+        Some(path) => path.spec_bytes() != "--sink-only".spec_bytes(),
+        None => true,
+    },
+{
+    match root { Some(path) => !text_is(path, "--sink-only"), None => true }
+}
+
 pub fn chinese_locale(text: &str) -> (selected: bool)
     ensures selected == (text.spec_bytes() == "zh".spec_bytes()
         || text.spec_bytes() == "zh-CN".spec_bytes() || has_prefix(text, "zh_CN")),
