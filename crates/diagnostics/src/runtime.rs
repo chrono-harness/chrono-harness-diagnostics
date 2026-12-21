@@ -489,7 +489,8 @@ pub fn cli_events(
                             &error.record(),
                         )
                     };
-                    let failed = |e: serde_json::Error| Failure::new("E_RUNTIME_LOG", e.to_string());
+                    let failed =
+                        |e: serde_json::Error| Failure::new("E_RUNTIME_LOG", e.to_string());
                     after_publication(publish().map_err(failed), || {
                         let (_, result) = verified_runtime::write_and_flush(
                             Logger::stderr(producer),

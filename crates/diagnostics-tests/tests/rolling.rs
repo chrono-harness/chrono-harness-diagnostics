@@ -877,7 +877,11 @@ fn command_input_is_not_read_on_failed_ready_or_after_the_first_exit() {
     struct FailedReady(bool);
     impl Write for FailedReady {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            if self.0 { Ok(bytes.len()) } else { Err(io::Error::other("write")) }
+            if self.0 {
+                Ok(bytes.len())
+            } else {
+                Err(io::Error::other("write"))
+            }
         }
         fn flush(&mut self) -> io::Result<()> {
             assert!(self.0);
@@ -889,7 +893,14 @@ fn command_input_is_not_read_on_failed_ready_or_after_the_first_exit() {
     let original = input;
     for fail_flush in [false, true] {
         assert_eq!(
-            runtime::cli_events(&fixture.0, "cli", "test", 17, &mut input, FailedReady(fail_flush)),
+            runtime::cli_events(
+                &fixture.0,
+                "cli",
+                "test",
+                17,
+                &mut input,
+                FailedReady(fail_flush)
+            ),
             2
         );
         assert_eq!(input, original);
