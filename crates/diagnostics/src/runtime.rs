@@ -396,13 +396,11 @@ fn emergency(producer: &str, failure: &Failure) {
 /// Main-boundary adapter. Explicit --host-root wins; otherwise use the actual cwd.
 /// No parent-directory search, environment activation, background task or global subscriber.
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary 9b1802a05298abcb0df6d8651b11c9fcf505bbd3d4f77c8c2d6e9e64d2b36669 Decodes OS arguments and the process working directory for the command's host and operation.
+// verus-boundary 56d720af58d64df025c67f39793ae1bcb6d6248b2cf2bd41d0d7de976bb09a41 Supplies OS arguments to host_root_index and reads the working directory only without a complete host pair.
 pub fn cli(producer: &str, work: impl FnOnce() -> u8) -> u8 {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let root = args
-        .windows(2)
-        .find(|pair| pair[0] == "--host-root")
-        .map(|pair| PathBuf::from(&pair[1]))
+    let root = verified_runtime::host_root_index(&args, |arg| arg == "--host-root")
+        .map(|pos| PathBuf::from(&args[pos]))
         .map(Ok)
         .unwrap_or_else(std::env::current_dir);
     let root = match root {
@@ -519,7 +517,7 @@ pub fn cli_events(
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary 27495d6793f561ac2047cd354e5e4e96895ad71c09c21b7dc3635a4a11a4e090 Runs the caller under the tracing span and feeds work and finish outcomes to session_exit for emergency publication.
+// verus-boundary a639bcfb33c2b539db91c417ed09b8b80f8040018a8e71d453cbe15c64831c32 Supplies the configured logger to use_policy and wraps work in native tracing, rendering session_exit failures to the emergency sink.
 fn cli_session(
     root: &Path,
     producer: &str,
@@ -531,47 +529,55 @@ fn cli_session(
         emergency(producer, &error);
         2
     };
-    let logger = match configured_logger(root, producer, io::stderr()) {
-        Ok(Some(logger)) => logger,
-        Ok(None) => return work().unwrap_or_else(failed),
-        Err(error) => return failed(error),
-    };
-    let exit = logger.run(|| {
-        let span = tracing::info_span!("cli", pid, operation, host_root = %root.display());
-        let _entered = span.enter();
-        tracing::info!(event_id = "cli.started", "command started");
-        let exit = work()?;
-        if exit == 0 {
-            tracing::info!(
-                event_id = "cli.finished",
-                exit_code = exit,
-                "command returned"
-            );
-        } else {
-            tracing::error!(
-                event_id = "cli.finished",
-                exit_code = exit,
-                "command returned with failure"
-            );
-        }
-        Ok(exit)
-    });
-    verified_runtime::session_exit(exit, logger.finish(), |outcome| {
-        let failure = match outcome {
-            verified_runtime::SessionFailure::Protocol(error) => error,
-            verified_runtime::SessionFailure::Finish { operation, errors } => {
-                let failure = Failure::new("E_RUNTIME_LOG", "runtime log publication failed");
-                let cause = match operation {
-                    Ok(code) => failure.at("operation_exit_code", u64::from(code)),
-                    Err(source) => failure.with_related("protocol", source),
-                };
-                let mut failure = cause;
-                for error in errors {
-                    failure = failure.with_related("logging", error);
+    verified_runtime::use_policy(
+        configured_logger(root, producer, io::stderr()),
+        work,
+        |logger, work| {
+            let exit = logger.run(|| {
+                let span = tracing::info_span!("cli", pid, operation, host_root = %root.display());
+                let _entered = span.enter();
+                tracing::info!(event_id = "cli.started", "command started");
+                let exit = work()?;
+                if exit == 0 {
+                    tracing::info!(
+                        event_id = "cli.finished",
+                        exit_code = exit,
+                        "command returned"
+                    );
+                } else {
+                    tracing::error!(
+                        event_id = "cli.finished",
+                        exit_code = exit,
+                        "command returned with failure"
+                    );
                 }
-                failure
-            }
-        };
-        emergency(producer, &failure);
-    })
+                Ok(exit)
+            });
+            Ok(verified_runtime::session_exit(
+                exit,
+                logger.finish(),
+                |outcome| {
+                    let failure = match outcome {
+                        verified_runtime::SessionFailure::Protocol(error) => error,
+                        verified_runtime::SessionFailure::Finish { operation, errors } => {
+                            let failure =
+                                Failure::new("E_RUNTIME_LOG", "runtime log publication failed");
+                            let cause = match operation {
+                                Ok(code) => failure.at("operation_exit_code", u64::from(code)),
+                                Err(source) => failure.with_related("protocol", source),
+                            };
+                            let mut failure = cause;
+                            for error in errors {
+                                failure = failure.with_related("logging", error);
+                            }
+                            failure
+                        }
+                    };
+                    emergency(producer, &failure);
+                },
+            ))
+        },
+        |work| work(),
+    )
+    .unwrap_or_else(failed)
 }
