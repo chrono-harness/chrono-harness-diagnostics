@@ -23,6 +23,44 @@ fn expect(condition: bool)
 }
 
 #[cfg(verus_keep_ghost)]
+fn append_stops_on_write_failure_and_flushes_the_written_handle() {
+    use policy::writing::append_record;
+    let failed = |_: u8| -> (out: Result<u8, u8>) ensures out == Err::<u8,u8>(1), { Err(1) };
+    let written = |f: u8| -> (out: Result<u8, u8>) ensures out == Ok::<u8,u8>(f), { Ok(f) };
+    let skip = |_: u8| -> (out: Result<(), u8>) requires false, { Ok(()) };
+    let flush = |f: u8| -> (out: Result<(), u8>) requires f == 7, ensures out == Ok::<(),u8>(()), { Ok(()) };
+    let closed = |_: u8| -> (out: Result<(), u8>) ensures out == Err::<(),u8>(2), { Err(2) };
+    let first = append_record(7, 19, failed, skip);
+    let second = append_record(7, 19, written, closed);
+    let complete = append_record(7, 19, written, flush);
+    assert(first == Err::<usize, u8>(1));
+    assert(second == Err::<usize, u8>(2));
+    assert(complete == Ok::<usize, u8>(19));
+}
+
+#[cfg(verus_keep_ghost)]
+fn reopen_only_after_successful_metadata_and_required_rotation() {
+    use policy::writing::open_for_append;
+    let unused = || -> (out: Result<u64,u8>) requires false, { Ok(0) };
+    let skip = || -> (out: Result<(),u8>) requires false, { Ok(()) };
+    let blocked = || -> (out: Result<u8,u8>) requires false, { Ok(0) };
+    let length = || -> (out: Result<u64,u8>) ensures out == Ok::<u64,u8>(8), { Ok(8) };
+    let lost = || -> (out: Result<u64,u8>) ensures out == Err::<u64,u8>(3), { Err(3) };
+    let failed = || -> (out: Result<(),u8>) ensures out == Err::<(),u8>(4), { Err(4) };
+    let opened = || -> (out: Result<u8,u8>) ensures out == Ok::<u8,u8>(9), { Ok(9) };
+    let a = open_for_append(Err(2), 10, 2, unused, skip, blocked);
+    let b = open_for_append(Ok(false), 10, 2, unused, skip, opened);
+    let c = open_for_append(Ok(true), 10, 2, lost, skip, blocked);
+    let d = open_for_append(Ok(true), 10, 2, length, skip, opened);
+    let e = open_for_append(Ok(true), 10, 3, length, failed, blocked);
+    assert(a == Err::<u8,u8>(2));
+    assert(b == Ok::<u8,u8>(9));
+    assert(c == Err::<u8,u8>(3));
+    assert(d == Ok::<u8,u8>(9));
+    assert(e == Err::<u8,u8>(4));
+}
+
+#[cfg(verus_keep_ghost)]
 fn generation_admission_preserves_deadline_capacity_and_metadata_errors() {
     use policy::writing::{generation_action, write_route, WriteRoute, GenerationAction};
     let empty = write_route(0, 10, Some(3));

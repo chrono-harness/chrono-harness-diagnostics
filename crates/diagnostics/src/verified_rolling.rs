@@ -142,6 +142,58 @@ pub(crate) mod writing {
         match keep { Some(n) => WriteRoute::Expiring(n), None => WriteRoute::Plain }
     }
 
+    /// Carry the same output handle through a complete write and its flush.
+    pub(crate) fn append_record<F, E, W, H>(file: F, bytes: usize, write: W, flush: H)
+        -> (out: Result<usize, E>)
+        where W: FnOnce(F) -> Result<F, E>, H: FnOnce(F) -> Result<(), E>,
+        requires write.requires((file,)),
+            forall|f: F| #[trigger] write.ensures((file,), Ok(f)) ==> flush.requires((f,)),
+        ensures match out {
+            Ok(n) => n == bytes && exists|f: F| #[trigger] write.ensures((file,), Ok(f))
+                && flush.ensures((f,), Ok(())),
+            Err(e) => write.ensures((file,), Err(e)) ||
+                exists|f: F| #[trigger] write.ensures((file,), Ok(f)) && flush.ensures((f,), Err(e)),
+        },
+    {
+        let written = write(file)?;
+        flush(written)?;
+        Ok(bytes)
+    }
+
+    /// Reopen after any required rotation. Preserve the first failed operation.
+    pub(crate) fn open_for_append<F, E, L, R, O>(
+        present: Result<bool, E>, limit: u64, bytes: u64, length: L, rotate: R, open: O,
+    ) -> (out: Result<F, E>)
+        where L: FnOnce() -> Result<u64, E>, R: FnOnce() -> Result<(), E>,
+            O: FnOnce() -> Result<F, E>,
+        requires bytes <= limit,
+            present matches Ok(true) ==> length.requires(()),
+            forall|n: u64| present matches Ok(true) && #[trigger] length.ensures((), Ok(n))
+                && n as int + bytes as int > limit as int ==> rotate.requires(()),
+            present matches Ok(false) ==> open.requires(()),
+            forall|n: u64| present matches Ok(true) && #[trigger] length.ensures((), Ok(n))
+                && (n as int + bytes as int <= limit as int || rotate.ensures((), Ok(())))
+                ==> open.requires(()),
+        ensures match present {
+            Err(e) => out == Err::<F, E>(e),
+            Ok(false) => open.ensures((), out),
+            Ok(true) => (exists|e: E| #[trigger] length.ensures((), Err(e)) && out == Err::<F, E>(e))
+                || exists|n: u64| #[trigger] length.ensures((), Ok(n)) && (
+                    if n as int + bytes as int > limit as int {
+                        (rotate.ensures((), Ok(())) && open.ensures((), out))
+                        || exists|e: E| #[trigger] rotate.ensures((), Err(e)) && out == Err::<F, E>(e)
+                    } else { open.ensures((), out) }),
+        },
+    {
+        if present? {
+            let n = length()?;
+            if needs_rotation(n, limit, bytes) {
+                rotate()?;
+            }
+        }
+        open()
+    }
+
     pub enum GenerationAction { Remove, Rotate, Append }
 
     /// Only a live, adopted generation needs a metadata read.
