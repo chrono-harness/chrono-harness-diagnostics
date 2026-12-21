@@ -551,7 +551,11 @@ fn maintenance_keeps_error_order_and_reaches_the_last_member() {
     let legacy = directory.join("runtime.1.jsonl");
     fs::write(&legacy, b"old\n").unwrap();
     let last = directory.join("runtime.63.jsonl");
-    fs::write(&last, b"{\"schema\":\"chrono-runtime-log-generation/v1\",\"deadline\":1}\n").unwrap();
+    fs::write(
+        &last,
+        b"{\"schema\":\"chrono-runtime-log-generation/v1\",\"deadline\":1}\n",
+    )
+    .unwrap();
 
     let report = runtime::maintain_at(&fixture.0, 1).unwrap().unwrap();
     assert!(!report.busy);
