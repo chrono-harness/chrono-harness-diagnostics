@@ -522,7 +522,7 @@ impl RollingFile {
         Ok(header)
     }
 
-    // verus-boundary 1e9f2707b33d2e81f8c3635931e241095362f373ff9915686454052f3ade2e4f Supplies locked generation metadata and staging calls, then passes the opened handle to append_record.
+    // verus-boundary e87f911bc48b185a3e76e8e3deb2765a99236acfba4e5ed1847269a47275e445 Supplies locked generation metadata and the write, sync, rename and append operations to publish_generation.
     fn write_expiring(&self, bytes: &[u8], keep: u64) -> io::Result<usize> {
         let now = unix_seconds()?;
         let deadline = generation_deadline(now, keep)
@@ -557,14 +557,19 @@ impl RollingFile {
         // This exact staging name holds only the generation header. A failed
         // or interrupted first write leaves no unreported business row there.
         let pending = self.directory.join("runtime.pending");
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&pending)?;
-        file.write_all(&header)?;
-        file.sync_all()?;
-        fs::rename(pending, path)?;
-        Self::append_record(file, bytes)
+        crate::verified_rolling::writing::publish_generation(
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&pending),
+            |mut file| {
+                file.write_all(&header)?;
+                Ok(file)
+            },
+            File::sync_all,
+            || fs::rename(pending, path),
+            |file| Self::append_record(file, bytes),
+        )
     }
 
     // verus-boundary cf0da660d782f31bd8a8e96fe4e17a19faa64e5023a10f77abeb7eafa3f132f0 Supplies File write_all and flush on the locked writer's handle to writing::append_record.

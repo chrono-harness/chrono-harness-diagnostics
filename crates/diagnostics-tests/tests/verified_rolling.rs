@@ -23,6 +23,36 @@ fn expect(condition: bool)
 }
 
 #[cfg(verus_keep_ghost)]
+fn generation_publication_keeps_the_first_failure_and_the_written_handle() {
+    use policy::writing::publish_generation;
+    let written = |f: u8| -> (r: Result<u8,u8>) ensures r == Ok::<u8,u8>(f), { Ok(f) };
+    let no_write = |_: u8| -> (r: Result<u8,u8>) ensures r == Err::<u8,u8>(2), { Err(2) };
+    let synced = |_: &u8| -> (r: Result<(),u8>) ensures r == Ok::<(),u8>(()), { Ok(()) };
+    let no_sync = |_: &u8| -> (r: Result<(),u8>) ensures r == Err::<(),u8>(3), { Err(3) };
+    let renamed = || -> (r: Result<(),u8>) ensures r == Ok::<(),u8>(()), { Ok(()) };
+    let no_rename = || -> (r: Result<(),u8>) ensures r == Err::<(),u8>(4), { Err(4) };
+    let no_row = |_: u8| -> (r: Result<usize,u8>) ensures r == Err::<usize,u8>(5), { Err(5) };
+    let row = |f: u8| -> (r: Result<usize,u8>)
+        ensures r == Ok::<usize,u8>(f as usize), { Ok(f as usize) };
+    let skip_write = |_: u8| -> (r: Result<u8,u8>) requires false, { Err(0) };
+    let skip_sync = |_: &u8| -> (r: Result<(),u8>) requires false, { Err(0) };
+    let skip_rename = || -> (r: Result<(),u8>) requires false, { Err(0) };
+    let skip_append = |_: u8| -> (r: Result<usize,u8>) requires false, { Err(0) };
+    let a = publish_generation(Err(1), skip_write, skip_sync, skip_rename, skip_append);
+    let b = publish_generation(Ok(7), no_write, skip_sync, skip_rename, skip_append);
+    let c = publish_generation(Ok(7), written, no_sync, skip_rename, skip_append);
+    let d = publish_generation(Ok(7), written, synced, no_rename, skip_append);
+    let e = publish_generation(Ok(7), written, synced, renamed, no_row);
+    let f = publish_generation(Ok(7), written, synced, renamed, row);
+    assert(a == Err::<usize,u8>(1));
+    assert(b == Err::<usize,u8>(2));
+    assert(c == Err::<usize,u8>(3));
+    assert(d == Err::<usize,u8>(4));
+    assert(e == Err::<usize,u8>(5));
+    assert(f == Ok::<usize,u8>(7));
+}
+
+#[cfg(verus_keep_ghost)]
 fn append_stops_on_write_failure_and_flushes_the_written_handle() {
     use policy::writing::append_record;
     let failed = |_: u8| -> (out: Result<u8, u8>) ensures out == Err::<u8,u8>(1), { Err(1) };

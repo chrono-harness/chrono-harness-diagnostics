@@ -160,6 +160,42 @@ pub(crate) mod writing {
         Ok(bytes)
     }
 
+    /// Publish only a synced header. The business row goes to the same open file.
+    pub(crate) fn publish_generation<F, E, W, S, R, A>(
+        opened: Result<F, E>, write: W, sync: S, rename: R, append: A,
+    ) -> (out: Result<usize, E>)
+        where W: FnOnce(F) -> Result<F, E>, S: FnOnce(&F) -> Result<(), E>,
+            R: FnOnce() -> Result<(), E>, A: FnOnce(F) -> Result<usize, E>,
+        requires
+            forall|file: F| opened == Ok::<F, E>(file) ==> write.requires((file,)),
+            forall|file: F, f: F| opened == Ok::<F, E>(file)
+                && #[trigger] write.ensures((file,), Ok(f)) ==> sync.requires((&f,)),
+            forall|file: F, f: F| opened == Ok::<F, E>(file)
+                && #[trigger] write.ensures((file,), Ok(f))
+                && sync.ensures((&f,), Ok(())) ==> rename.requires(()),
+            forall|file: F, f: F| opened == Ok::<F, E>(file)
+                && #[trigger] write.ensures((file,), Ok(f))
+                && sync.ensures((&f,), Ok(())) && rename.ensures((), Ok(()))
+                ==> append.requires((f,)),
+        ensures match opened {
+            Err(e) => out == Err::<usize, E>(e),
+            Ok(file) => (exists|e: E| #[trigger] write.ensures((file,), Err(e))
+                && out == Err::<usize, E>(e))
+                || exists|f: F| #[trigger] write.ensures((file,), Ok(f)) && (
+                    (exists|e: E| #[trigger] sync.ensures((&f,), Err(e))
+                        && out == Err::<usize, E>(e))
+                    || (sync.ensures((&f,), Ok(())) && (
+                        (exists|e: E| #[trigger] rename.ensures((), Err(e))
+                            && out == Err::<usize, E>(e))
+                        || (rename.ensures((), Ok(())) && append.ensures((f,), out))))),
+        },
+    {
+        let file = write(opened?)?;
+        sync(&file)?;
+        rename()?;
+        append(file)
+    }
+
     /// Reopen after any required rotation. Preserve the first failed operation.
     pub(crate) fn open_for_append<F, E, L, R, O>(
         present: Result<bool, E>, limit: u64, bytes: u64, length: L, rotate: R, open: O,
