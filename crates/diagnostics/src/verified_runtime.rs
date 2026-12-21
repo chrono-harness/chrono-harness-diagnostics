@@ -184,6 +184,75 @@ pub struct ExpiredLogs {
     pub errors: Vec<String>,
 }
 
+pub enum MemberExpiry { Kept, Legacy, Removed }
+
+pub open spec fn after_member(
+    before: (nat, nat, Seq<String>), outcome: Result<MemberExpiry, String>,
+) -> (nat, nat, Seq<String>) {
+    match outcome {
+        Ok(MemberExpiry::Removed) => (before.0 + 1, before.1, before.2),
+        Ok(MemberExpiry::Legacy) => (before.0, before.1 + 1, before.2),
+        Ok(MemberExpiry::Kept) => before,
+        Err(error) => (before.0, before.1, before.2.push(error)),
+    }
+}
+
+#[verifier::prophetic]
+pub open spec fn swept<F>(
+    pending: Result<(), String>, member: F, count: nat, totals: (nat, nat, Seq<String>),
+) -> bool
+    where F: Fn(usize) -> Result<MemberExpiry, String>,
+    decreases count,
+{
+    if count == 0 {
+        totals == (0nat, 0nat, match pending {
+            Ok(()) => Seq::empty(),
+            Err(error) => seq![error],
+        })
+    } else {
+        exists|prior: (nat, nat, Seq<String>), outcome: Result<MemberExpiry, String>|
+            swept(pending, member, (count - 1) as nat, prior)
+            && member.ensures((((count - 1) as usize),), outcome)
+            && #[trigger] after_member(prior, outcome) == totals
+    }
+}
+
+/// Stage errors precede member errors. No failed member suppresses a later attempt.
+pub fn sweep_members<F>(pending: Result<(), String>, count: usize, member: F)
+    -> (report: ExpiredLogs)
+    where F: Fn(usize) -> Result<MemberExpiry, String>,
+    requires forall|i: usize| i < count ==> member.requires((i,)),
+    ensures !report.busy, report.removed + report.legacy <= count,
+        swept(pending, member, count as nat,
+            (report.removed as nat, report.legacy as nat, report.errors@)),
+{
+    let mut report = ExpiredLogs { removed: 0, legacy: 0, busy: false, errors: Vec::new() };
+    if let Err(error) = pending {
+        report.errors.push(error);
+    }
+    let mut index = 0usize;
+    while index < count
+        invariant index <= count, !report.busy, report.removed + report.legacy <= index,
+            forall|i: usize| i < count ==> member.requires((i,)),
+            swept(pending, member, index as nat,
+                (report.removed as nat, report.legacy as nat, report.errors@)),
+        decreases count - index,
+    {
+        let ghost prior = (report.removed as nat, report.legacy as nat, report.errors@);
+        let outcome = member(index);
+        match outcome {
+            Ok(MemberExpiry::Removed) => report.removed += 1,
+            Ok(MemberExpiry::Legacy) => report.legacy += 1,
+            Ok(MemberExpiry::Kept) => (),
+            Err(error) => report.errors.push(error),
+        }
+        assert(after_member(prior, outcome)
+            == (report.removed as nat, report.legacy as nat, report.errors@));
+        index += 1;
+    }
+    report
+}
+
 /// The platform supplies the acquired guard, a busy observation, or its original error.
 pub fn with_expiry_lock<L, E, F>(acquired: Result<Option<L>, E>, sweep: F)
     -> (out: Result<ExpiredLogs, E>)
