@@ -6,14 +6,53 @@ use crate::verus;
 use vstd::prelude::*;
 
 verus! {
-/// Preserve a read error even if no line bytes were received.
-pub(crate) fn line_available<E>(read: Result<usize, E>) -> (out: Result<bool, E>)
-    ensures out == match read {
-        Ok(n) => Ok::<bool, E>(n > 0),
-        Err(e) => Err::<bool, E>(e),
+/// A failed read wins even if no bytes arrived. Only a nonempty line is decoded.
+pub(crate) fn decode_line<T, E, F, D>(read: Result<usize, E>, eof: F, decode: D)
+    -> (out: Result<T, E>)
+    where F: FnOnce() -> E, D: FnOnce() -> Result<T, E>,
+    requires
+        read == Ok::<usize, E>(0) ==> eof.requires(()),
+        (read matches Ok(n) && n > 0) ==> decode.requires(()),
+    ensures match read {
+        Err(e) => out == Err::<T, E>(e),
+        Ok(n) => if n == 0 { out matches Err(e) && eof.ensures((), e) }
+            else { decode.ensures((), out) },
     },
 {
-    Ok(read? != 0)
+    if read? == 0 { return Err(eof()); }
+    decode()
+}
+
+#[cfg_attr(not(verus_keep_ghost), derive(serde::Deserialize))]
+#[cfg_attr(not(verus_keep_ghost), serde(rename_all = "snake_case"))]
+pub(crate) enum Request<T> {
+    Event(T),
+    Finish,
+}
+
+/// Continue only after a delivered event and a successful acceptance reply.
+pub(crate) fn replay_step<T, E, R, A>(request: Result<Request<T>, E>, receive: R, accept: A)
+    -> (out: Result<bool, E>)
+    where R: FnOnce(T) -> Result<(), E>, A: FnOnce() -> Result<(), E>,
+    requires
+        forall|event:T| request == Ok::<_, E>(Request::Event(event))
+            ==> #[trigger] receive.requires((event,)),
+        forall|event:T| request == Ok::<_, E>(Request::Event(event))
+            && #[trigger] receive.ensures((event,), Ok(())) ==> accept.requires(()),
+    ensures match request {
+        Err(e) => out == Err::<bool, E>(e),
+        Ok(Request::Finish) => out == Ok::<bool, E>(false),
+        Ok(Request::Event(event)) => match out {
+            Ok(more) => more && receive.ensures((event,), Ok(())) && accept.ensures((), Ok(())),
+            Err(e) => receive.ensures((event,), Err(e)) ||
+                (receive.ensures((event,), Ok(())) && accept.ensures((), Err(e))),
+        },
+    },
+{
+    let Request::Event(event) = request? else { return Ok(false); };
+    receive(event)?;
+    accept()?;
+    Ok(true)
 }
 
 /// The JSON reply to exactly one write or flush on the producer's sink.
@@ -85,7 +124,7 @@ use crate::{
     runtime,
 };
 #[cfg(not(verus_keep_ghost))]
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Serialize, de::DeserializeOwned};
 #[cfg(not(verus_keep_ghost))]
 use std::{
     fs::File,
@@ -96,14 +135,6 @@ use std::{
 };
 #[cfg(not(verus_keep_ghost))]
 use tracing_tunnel::{TracingEvent, TracingEventReceiver};
-
-#[cfg(not(verus_keep_ghost))]
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Request {
-    Event(TracingEvent),
-    Finish,
-}
 
 #[cfg(not(verus_keep_ghost))]
 #[derive(Serialize)]
@@ -124,16 +155,14 @@ struct Channel<R, W> {
 
 #[cfg(not(verus_keep_ghost))]
 impl<R: BufRead, W: Write> Channel<R, W> {
-    // verus-boundary ff753cb5af3eec4e3abc48b431e4da26d88c80ca1948faaa3dbd05a5b918dd46 Supplies the native read result to line_available and passes received JSON to Serde.
+    // verus-boundary 8b090d0f01aa00a4a00fa0ebb8e93172e014a7e058178d461a1f6c54c16f7ccd Supply the read count, EOF constructor and Serde decoder to decode_line.
     fn read<T: DeserializeOwned>(&mut self) -> io::Result<T> {
         let mut line = String::new();
-        if !line_available(self.input.read_line(&mut line))? {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "trace channel closed",
-            ));
-        }
-        serde_json::from_str(&line).map_err(io::Error::other)
+        decode_line(
+            self.input.read_line(&mut line),
+            || io::Error::new(io::ErrorKind::UnexpectedEof, "trace channel closed"),
+            || serde_json::from_str(&line).map_err(io::Error::other),
+        )
     }
 
     // verus-boundary 4f26a47e40973b1419c562df413bd23523f6daa8fbc161a25bcc747d5dc68050 Encodes the Serde reply and feeds native channel operations to write_and_flush.
@@ -216,7 +245,7 @@ pub fn serve_to_fd(
 /// Replay producer events and deliver the recorded errors in the final reply.
 /// After that reply is flushed, return status 0 for success or 2 for recorded errors.
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary bfec730d232db653713f535247f6650ea204a6b861262d5b9039c382b4f5efc1 Replays the wire event stream through the tracing subscriber and supplies protocol and logger errors to ordered_errors.
+// verus-boundary ffe064aa97a08842370b59a4f84c8e0cbbdfdd3676d42cb65001ca7038c66cda Bind the channel, native subscriber and reply sink to replay_step until external input stops, and supply errors to ordered_errors.
 pub fn serve(
     root: Option<&Path>,
     producer: &str,
@@ -241,13 +270,14 @@ pub fn serve(
     let stream = logger.run(|| -> io::Result<()> {
         let mut receiver = receiver();
         loop {
-            let request = channel.lock().unwrap().read()?;
-            match request {
-                Request::Event(event) => {
-                    receiver.try_receive(event).map_err(io::Error::other)?;
-                    channel.lock().unwrap().send(Reply::Accepted)?;
-                }
-                Request::Finish => return Ok(()),
+            // Drop the channel lock before invoking the receiver, which can write to this sink.
+            let request = channel.lock().unwrap().read::<Request<TracingEvent>>();
+            if !replay_step(
+                request,
+                |event| receiver.try_receive(event).map_err(io::Error::other),
+                || channel.lock().unwrap().send(Reply::Accepted),
+            )? {
+                return Ok(());
             }
         }
     });

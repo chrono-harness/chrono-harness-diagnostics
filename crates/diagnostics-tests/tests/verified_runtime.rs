@@ -612,6 +612,30 @@ use chrono_diagnostics::trace_events;
 use policy::trace_events;
 
 verus! {
+#[cfg(verus_keep_ghost)]
+fn replay_requires_an_event_before_acceptance() {
+    use trace_events::{Request, decode_line, replay_step};
+    let no_decode = || -> (out: Result<u8, u8>) requires false, { Ok(0) };
+    let no_eof = || -> (out: u8) requires false, { 0 };
+    let eof = || -> (out: u8) ensures out == 12, { 12 };
+    let decoded = || -> (out: Result<u8,u8>) ensures out == Ok::<u8,u8>(20), { Ok(20) };
+    expect(matches!(decode_line(Err(11u8), no_eof, no_decode), Err(11)));
+    expect(matches!(decode_line(Ok(0), eof, no_decode), Err(12)));
+    expect(matches!(decode_line(Ok(1), no_eof, decoded), Ok(20)));
+
+    let no_event = |_v: u8| -> (out: Result<(),u8>) requires false, { Ok(()) };
+    let no_accept = || -> (out: Result<(),u8>) requires false, { Ok(()) };
+    let reject = |v: u8| -> (out: Result<(),u8>) ensures out == Err::<(),u8>(v), { Err(v) };
+    let receive = |_v: u8| -> (out: Result<(),u8>) ensures out == Ok::<(),u8>(()), { Ok(()) };
+    let broken = || -> (out: Result<(),u8>) ensures out == Err::<(),u8>(14), { Err(14) };
+    let accepted = || -> (out: Result<(),u8>) ensures out == Ok::<(),u8>(()), { Ok(()) };
+    expect(matches!(replay_step(Err(10u8), no_event, no_accept), Err(10)));
+    expect(matches!(replay_step(Ok(Request::Finish), no_event, no_accept), Ok(false)));
+    expect(matches!(replay_step(Ok(Request::Event(13u8)), reject, no_accept), Err(13)));
+    expect(matches!(replay_step(Ok(Request::Event(15u8)), receive, broken), Err(14)));
+    expect(matches!(replay_step(Ok(Request::Event(15u8)), receive, accepted), Ok(true)));
+}
+
 fn acknowledgment_precedence(send_error: bool, read_error: bool, native_code: Option<i32>,
     kind: String, custom: bool, message: String) {
     use trace_events::{Acknowledgment, acknowledged};
