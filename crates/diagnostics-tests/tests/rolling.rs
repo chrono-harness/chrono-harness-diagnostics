@@ -873,6 +873,49 @@ fn external_cli_reports_its_own_pid_diagnostic_and_exit() {
 
 #[cfg(not(verus_keep_ghost))]
 #[test]
+fn command_input_is_not_read_on_failed_ready_or_after_the_first_exit() {
+    struct FailedReady(bool);
+    impl Write for FailedReady {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.0 {
+                Ok(bytes.len())
+            } else {
+                Err(io::Error::other("write"))
+            }
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            assert!(self.0);
+            Err(io::Error::other("flush"))
+        }
+    }
+    let fixture = Fixture::new();
+    let mut input = &br#"{"exit_code":255}{"exit_code":0}"#[..];
+    let original = input;
+    for fail_flush in [false, true] {
+        assert_eq!(
+            runtime::cli_events(
+                &fixture.0,
+                "cli",
+                "test",
+                17,
+                &mut input,
+                FailedReady(fail_flush)
+            ),
+            2
+        );
+        assert_eq!(input, original);
+    }
+    let mut ready = Vec::new();
+    assert_eq!(
+        runtime::cli_events(&fixture.0, "cli", "test", 17, &mut input, &mut ready),
+        255
+    );
+    assert_eq!(ready, b"{\"ready\":true}\n");
+    assert_eq!(input, br#"{"exit_code":0}"#);
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
 fn missing_or_malformed_completion_never_publishes_a_finished_event() {
     for input in [
         "",

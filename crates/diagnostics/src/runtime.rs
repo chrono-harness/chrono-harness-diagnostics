@@ -21,6 +21,63 @@ pub fn retention_window_valid(window: Option<u64>) -> (valid: bool)
         Some(seconds) => seconds > 0,
     }
 }
+
+#[cfg_attr(not(verus_keep_ghost), derive(serde::Deserialize))]
+#[cfg_attr(not(verus_keep_ghost), serde(rename_all = "snake_case"))]
+enum Event<T, A> {
+    Diagnostic(String),
+    #[cfg_attr(not(verus_keep_ghost), serde(rename = "event"))]
+    Trace(T),
+    InvalidArgument(A),
+    ExitCode(u8),
+}
+
+/// A decoded exit ends the session. Continue only after successful dispatch.
+fn command_step<T, A, E, F, D, R, I>(
+    next: Option<Result<Event<T, A>, E>>, eof: F, diagnostic: D, receive: R, invalid: I,
+) -> (out: Result<Option<u8>, E>)
+    where F: FnOnce() -> E, D: FnOnce(String), R: FnOnce(T) -> Result<(), E>,
+        I: FnOnce(A) -> Result<(), E>,
+    requires eof.requires(()),
+        forall|m:String| diagnostic.requires((m,)),
+        forall|t:T| receive.requires((t,)),
+        forall|a:A| invalid.requires((a,)),
+    ensures match next {
+        None => out matches Err(e) && eof.ensures((), e),
+        Some(Err(e)) => out == Err::<Option<u8>, E>(e),
+        Some(Ok(Event::ExitCode(code))) => out == Ok::<_, E>(Some(code)),
+        Some(Ok(Event::Diagnostic(m))) => out == Ok::<_, E>(None) && diagnostic.ensures((m,), ()),
+        Some(Ok(Event::Trace(t))) => match out {
+            Ok(stop) => stop.is_none() && receive.ensures((t,), Ok(())),
+            Err(e) => receive.ensures((t,), Err(e)),
+        },
+        Some(Ok(Event::InvalidArgument(a))) => match out {
+            Ok(stop) => stop.is_none() && invalid.ensures((a,), Ok(())),
+            Err(e) => invalid.ensures((a,), Err(e)),
+        },
+    },
+{
+    let Some(event) = next else { return Err(eof()); };
+    match event? {
+        Event::Diagnostic(message) => diagnostic(message),
+        Event::Trace(event) => receive(event)?,
+        Event::InvalidArgument(argument) => invalid(argument)?,
+        Event::ExitCode(code) => return Ok(Some(code)),
+    }
+    Ok(None)
+}
+
+fn after_publication<E, F>(first: Result<(), E>, mirror: F) -> (out: Result<(), E>)
+    where F: FnOnce() -> Result<(), E>,
+    requires first.is_ok() ==> mirror.requires(()),
+    ensures match first {
+        Err(e) => out == Err::<(), E>(e),
+        Ok(()) => mirror.ensures((), out),
+    },
+{
+    first?;
+    mirror()
+}
 }
 #[cfg(not(verus_keep_ghost))]
 use crate::{
@@ -368,7 +425,7 @@ pub fn cli_at(root: &Path, producer: &str, operation: &str, work: impl FnOnce() 
 
 /// Record the lifecycle reported by an independently installed command.
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary f21d461f143b2fab6268288ba3a3979e5062c8dd5922cb2ef01764e69f291ea6 Reads Serde command events and dispatches native tracing messages after the verified ready write and flush.
+// verus-boundary 4f31d325a7ee390af9c6d79643fe5ae6d656ca168d46052440b9d74a49a741d8 Serde iterates the input until command_step stops. Native tracing supplies receive and publication outcomes to command_step, after_publication and write_and_flush.
 pub fn cli_events(
     root: &Path,
     producer: &str,
@@ -377,15 +434,6 @@ pub fn cli_events(
     input: impl Read,
     ready: impl Write,
 ) -> u8 {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "snake_case")]
-    enum Event {
-        Diagnostic(String),
-        #[serde(rename = "event")]
-        Trace(tracing_tunnel::TracingEvent),
-        InvalidArgument(InvalidArgument),
-        ExitCode(u8),
-    }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct InvalidArgument {
@@ -406,15 +454,27 @@ pub fn cli_events(
         );
         result.map_err(io_failure)?;
         let mut receiver = crate::trace_events::receiver();
-        for event in serde_json::Deserializer::from_reader(input).into_iter::<Event>() {
-            match event
-                .map_err(|error| Failure::wrap("E_LOG_PROTOCOL", error.to_string(), error))?
-            {
-                Event::Diagnostic(message) => diagnostic(&message),
-                Event::Trace(event) => receiver
-                    .try_receive(event)
-                    .map_err(|error| Failure::wrap("E_LOG_PROTOCOL", error.to_string(), error))?,
-                Event::InvalidArgument(argument) => {
+        let mut events = serde_json::Deserializer::from_reader(input)
+            .into_iter::<Event<tracing_tunnel::TracingEvent, InvalidArgument>>();
+        loop {
+            let next = events.next().map(|item| {
+                item.map_err(|error| Failure::wrap("E_LOG_PROTOCOL", error.to_string(), error))
+            });
+            if let Some(code) = command_step(
+                next,
+                || {
+                    Failure::new(
+                        "E_LOG_PROTOCOL",
+                        "command ended without reporting its exit code",
+                    )
+                },
+                |message| diagnostic(&message),
+                |event| {
+                    receiver
+                        .try_receive(event)
+                        .map_err(|error| Failure::wrap("E_LOG_PROTOCOL", error.to_string(), error))
+                },
+                |argument| {
                     let error = Failure::new("E_USAGE", "arguments must be valid UTF-8.")
                         .at("argv_index", argument.argv_index as u64)
                         .at(
@@ -429,22 +489,32 @@ pub fn cli_events(
                             &error.record(),
                         )
                     };
-                    publish().map_err(|e| Failure::new("E_RUNTIME_LOG", e.to_string()))?;
-                    let stderr = Logger::stderr(producer);
-                    stderr
-                        .run(publish)
-                        .map_err(|e| Failure::new("E_RUNTIME_LOG", e.to_string()))?;
-                    stderr.finish().map_err(|_| {
-                        Failure::new("E_RUNTIME_LOG", "cannot publish invalid argument to stderr")
-                    })?;
-                }
-                Event::ExitCode(exit_code) => return Ok(exit_code),
+                    let failed =
+                        |e: serde_json::Error| Failure::new("E_RUNTIME_LOG", e.to_string());
+                    after_publication(publish().map_err(failed), || {
+                        let (_, result) = verified_runtime::write_and_flush(
+                            Logger::stderr(producer),
+                            |stderr| {
+                                let sent = stderr.run(publish).map_err(failed);
+                                (stderr, sent)
+                            },
+                            |stderr| {
+                                let finished = stderr.finish().map_err(|_| {
+                                    Failure::new(
+                                        "E_RUNTIME_LOG",
+                                        "cannot publish invalid argument to stderr",
+                                    )
+                                });
+                                (stderr, finished)
+                            },
+                        );
+                        result
+                    })
+                },
+            )? {
+                return Ok(code);
             }
         }
-        Err(Failure::new(
-            "E_LOG_PROTOCOL",
-            "command ended without reporting its exit code",
-        ))
     })
 }
 
