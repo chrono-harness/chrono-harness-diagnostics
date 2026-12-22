@@ -13,16 +13,20 @@ mise trust
 mise run harness-setup
 ```
 
-The default `pinned` policy reads the [mise recipe](../.config/mise/conf.d/chrono-harness.toml). In [template answers](template-answers.yml), `tool_versions` selects `stable`, `preview` or an exact tag per tool. To try each selected organization tool's latest preview, run `CHRONO_TOOL_CHANNEL=preview mise run harness-setup`. Substitute `stable` or an exact `v` tag as needed. Restore the repository selection with ordinary setup. The same rules apply on branches, tags and detached HEAD. Dedicated CI uses [install.sh](ci/install.sh) for registered check tools.
+Each ordinary setup resolves the latest public stable release of all 21 selected Chrono commands. The [template answers](template-answers.yml) set `tool_install_channels` to `stable` with no `tool_versions` overrides. The [installation request](installer/request.json) applies that choice to each command. The same rules apply on branches, tags and detached HEAD.
+
+To try the latest previews once, run `CHRONO_TOOL_CHANNEL=preview mise run harness-setup`. You can also specify `stable` or an exact `v` tag. Rerun ordinary setup to restore the repository selection. For a persistent exception, select the tool in `tool_versions` and update the installation request and its deployment checks together.
+
+After setup the [mise selection recipe](../.config/mise/conf.d/selected-chrono-harness.toml) reads versions and platform checksums from `.chrono-harness/state/tool-selection/versions.toml`. Check the active path with `mise which chrono-diagnostics`. The [base recipe](../.config/mise/conf.d/chrono-harness.toml) supplies defaults before setup and pairs Rust with Verus. Dedicated CI uses [fixed Actions](ci/fixed-components/action.yml) and [install.sh](ci/install.sh). Dependency PRs update the fixed Actions. Check the execution receipts for the versions each environment used.
 
 <a id="本仓验证"></a>
 ## Verify a change
 
 From the repository root run `mise exec -- ./check.sh`. See the [product](../crates/diagnostics) and [native tests](../crates/diagnostics-tests).
 
-Local and GitHub checks share a Git delta, proof roots and native test registrations. Units collect six Verus results and native test receipts. The aggregate job reads the originals. Linux x86_64 and macOS arm64 use separate configurations. Git comes from `PATH`. Fetching the target branch requires `git fetch --no-write-fetch-head`, available since [Git 2.29](https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt). Receipts record actual command results.
+Local and GitHub checks share a Git delta, proof roots and native test registrations. Units collect the selected Verus results and native test receipts. The aggregate job reads the originals. Linux x86_64 and macOS arm64 use separate configurations. Git comes from `PATH`. Fetching the target branch requires `git fetch --no-write-fetch-head`, available since [Git 2.29](https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt). Receipts record actual command results.
 
-The no-argument entry installs registered tools and runs `chrono-harness check` with the caller's `PATH`. Native arguments select Host Bootstrap v0.1.29 from [ci/seeds](ci/seeds) for `component-check-v1`. [Native registration](ci/native-check.json) identifies product and test manifests, seven native library sources and diagnostic line numbers. The native entry uses `/bin/bash` and supports macOS Bash 3. The [Rust toolchain](../rust-toolchain.toml) compiles locked dependencies. All six roots use Verus JSON proof and dependency outputs. Checks preserve tool probes and child receipts. See [proof registration](projects.json) and [tool admission](https://github.com/chrono-harness/chrono-harness-main/issues/277).
+The no-argument entry installs registered tools and runs `chrono-harness check` with the caller's `PATH`. Native arguments select Host Bootstrap v0.1.29 from [ci/seeds](ci/seeds) for `component-check-v1`. [Native registration](ci/native-check.json) identifies product and test manifests, seven native library sources and diagnostic line numbers. The native entry uses `/bin/bash` and supports macOS Bash 3. The [Rust toolchain](../rust-toolchain.toml) compiles locked dependencies. The six product and test roots and the [host adapter root](ci/host_adapters.rs) use Verus JSON proof and dependency outputs. Checks preserve tool probes and child receipts. See [proof registration](projects.json) and [tool admission](https://github.com/chrono-harness/chrono-harness-main/issues/277).
 
 <a id="开发机检查原件"></a>
 ## Local check evidence

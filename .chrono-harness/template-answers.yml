@@ -113,6 +113,6 @@ strict_host_adapters:
     - chrono-judge-mixed
     - chrono-judge-workflow
     verus_macro_crate: chrono_diagnostics
-tool_install_channels: pinned
+tool_install_channels: stable
 tool_versions: {}
 

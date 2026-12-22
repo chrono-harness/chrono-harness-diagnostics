@@ -10,17 +10,21 @@ Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
 
 开发分支为 `dev`。日常 PR 合入开发分支，正式版从 `main` 发布。
 
-首次检出运行 `mise trust` 和 `mise run harness-setup`。本仓默认安装策略为 `pinned`。固定配方读取 [.config/mise/conf.d/chrono-harness.toml](../.config/mise/conf.d/chrono-harness.toml)。模板答案 `tool_versions` 可以为每个工具选择 stable、preview 或精确标签。临时运行 `CHRONO_TOOL_CHANNEL=preview mise run harness-setup` 会为已选组织工具安装各自最新测试版，也可以把 `preview` 换成 `stable` 或精确的 `v` 标签。再次运行普通安装即可恢复本仓选择。本仓的专用 CI 通过 .chrono-harness/ci/install.sh 安装登记的检查工具。各分支、标签和 detached HEAD 使用相同规则。
+首次检出运行 `mise trust` 和 `mise run harness-setup`。每次普通安装都会为 21 个已选 Chrono 命令分别解析最新公开正式版。[模板答案](template-answers.yml)将 `tool_install_channels` 设为 `stable`，未设逐项覆盖。[安装请求](installer/request.json)逐命令采用该选择。各分支、标签和直接检出的提交使用相同规则。
+
+运行 `CHRONO_TOOL_CHANNEL=preview mise run harness-setup` 可临时选择最新测试版，也可指定 `stable` 或精确的 `v` 标签。再次普通安装即可恢复本仓选择。如需长期例外，在 `tool_versions` 中指定工具，并同步更新安装请求和部署验证。
+
+安装后，[mise 选版配方](../.config/mise/conf.d/selected-chrono-harness.toml)从 `.chrono-harness/state/tool-selection/versions.toml` 读取版本和平台校验值。用 `mise which chrono-diagnostics` 核实实际路径。[基础配方](../.config/mise/conf.d/chrono-harness.toml)提供安装前的默认值并保留 Rust 和 Verus 配对。专用 CI 使用[固定 Action](ci/fixed-components/action.yml) 和 [install.sh](ci/install.sh)。固定 Action 通过依赖更新 PR 升级。各环境实际使用的版本以执行收据为准。
 
 开始任务时运行 `mise run harness-setup` 刷新根指南，成功后重新阅读本仓的 `AGENTS.md` 或 `CLAUDE.md`。[中文贡献说明](../CLAUDE.zh-CN.md)列出本仓开发步骤和同版本中文规则的读取方式。
 
 ## 本仓验证
 
-产品位于 [`crates/diagnostics`](../crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](../crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。 本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集六项 Verus 验证和原生测试回执，汇总作业读取原件。
+产品位于 [`crates/diagnostics`](../crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](../crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。 本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集选中的 Verus 验证和原生测试回执，汇总作业读取原件。
 
 Linux x86_64 和 macOS arm64 各使用一份平台配置。检查从 `PATH` 解析 Git。开发检查拉取目标分支时需要 `git fetch --no-write-fetch-head`，该功能从 Git 2.29 提供。Git 的实际命令结果进入回执。[Git 2.29 发布说明](https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt)
 
-从 `/bin/bash` 启动原生检查，入口支持 macOS 自带的 Bash 3。Rust 工具链用于编译锁定的依赖。六个证明根使用 Verus 的 JSON 证明与依赖输出。检查保留实际工具探测和子进程回执。[发行配方](../.config/mise/conf.d/chrono-harness.toml) · [Rust 工具链](../rust-toolchain.toml) · [证明输出协议](projects.json) · [组织准入决策](https://github.com/chrono-harness/chrono-harness-main/issues/277)
+从 `/bin/bash` 启动原生检查，入口支持 macOS 自带的 Bash 3。Rust 工具链用于编译锁定的依赖。产品与测试的六个证明根和[宿主适配器证明根](ci/host_adapters.rs)使用 Verus 的 JSON 证明与依赖输出。检查保留实际工具探测和子进程回执。[发行配方](../.config/mise/conf.d/chrono-harness.toml) · [Rust 工具链](../rust-toolchain.toml) · [证明输出协议](projects.json) · [组织准入决策](https://github.com/chrono-harness/chrono-harness-main/issues/277)
 
 ## 开发机检查原件
 
