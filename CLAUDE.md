@@ -14,9 +14,9 @@ mise trust
 mise run harness-setup
 ```
 
-Read this guide again after setup. [Template answers](.chrono-harness/template-answers.yml) record installation choices. The [mise recipe](.config/mise/conf.d/chrono-harness.toml) pins versions and platform checksums. Selected tools include `cache`, `ci`, `distribution`, `harness`, `host-bootstrap`, `host-release`, `inputs`, `instructions`, `judge-ci`, `judge-cost`, `judge-filemap`, `judge-mixed`, `judge-projects`, `registration`, `judge-routes`, `judge-workflow`, `pr`, `test-git`, `worktree`, `verus`.
+Read this guide again after setup. [Template answers](.chrono-harness/template-answers.yml) select stable releases for the Chrono commands. The [mise selection recipe](.config/mise/conf.d/selected-chrono-harness.toml) reads the resolved versions and platform checksums from `.chrono-harness/state/tool-selection/versions.toml`. The [base recipe](.config/mise/conf.d/chrono-harness.toml) keeps Rust and Verus paired.
 
-The [product](crates/diagnostics) and [native tests](crates/diagnostics-tests) share the registered check entry point. Run `mise exec -- ./check.sh` at the repository root. Local and GitHub checks use the same Git delta, proof roots and native test registrations. Units collect six Verus results and native test receipts. The aggregate job reads the originals. See [retention and maintenance](.chrono-harness/USAGE.md#local-check-evidence) for the copy window.
+The [product](crates/diagnostics) and [native tests](crates/diagnostics-tests) share the registered check entry point. Run `mise exec -- ./check.sh` at the repository root. Local and GitHub checks use the same Git delta, proof roots and native test registrations. Units collect the selected Verus results and native test receipts, including [host adapter checks](.chrono-harness/ci/host_adapters.rs) for setup changes. The aggregate job reads the originals. See [retention and maintenance](.chrono-harness/USAGE.md#local-check-evidence) for the copy window.
 
 Register added, removed and renamed files in [FILEMAP](.chrono-harness/FILEMAP.json) in the same commit, including rule selection and license files when updating the template. CI reads both endpoint registrations.
 

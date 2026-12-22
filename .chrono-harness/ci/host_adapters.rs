@@ -133,9 +133,9 @@ pub fn selected_mise_manifest() -> (s: &'static str) {
 pub fn tool_installer() -> (s: &'static str) { concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json")) }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "c6d011c98eb8eb916d2c3c8b6e22254283024dae2cd610644c9c3a4039be56e5"@),
+    ensures accepted == (digest@ == "e5a469d1a5ae42488b26de34e1a5870ce13a10ad457ebcbd024bec2519d6707d"@),
 {
-    *digest == "c6d011c98eb8eb916d2c3c8b6e22254283024dae2cd610644c9c3a4039be56e5".to_string()
+    *digest == "e5a469d1a5ae42488b26de34e1a5870ce13a10ad457ebcbd024bec2519d6707d".to_string()
 }
 
 pub fn installer() -> (s: &'static str) { include_str!("install.sh") }
@@ -233,6 +233,9 @@ mod native {
 
     #[test]
     fn installed_assets_use_the_verified_platforms() {
+        let request: serde_json::Value =
+            serde_json::from_str(include_str!("../installer/request.json")).unwrap();
+        let requested = request["tools"].as_array().unwrap();
         let document: toml::Value = toml::from_str(selected_mise_manifest()).unwrap();
         assert_eq!(
             document["vars"]["chrono_selection"].as_str(),
@@ -270,6 +273,11 @@ mod native {
                 "chrono-worktree" => "chrono-harness/chrono-harness-worktree",
                 _ => panic!("unexpected selected tool {command}"),
             };
+            let row = requested
+                .iter()
+                .find(|row| row["command"] == command)
+                .unwrap_or_else(|| panic!("missing installation request for {command}"));
+            assert_eq!(row["repository"], repository, "{command}");
             let variable = format!("selected_{}", command.replace('-', "_"));
             assert_eq!(
                 document["vars"][&variable].as_str(),
@@ -582,6 +590,10 @@ mod native {
     fn every_installed_organization_tool_can_follow_the_selected_channel() {
         use std::collections::BTreeSet;
 
+        let answers: serde_json::Value =
+            serde_yaml::from_str(include_str!("../template-answers.yml")).unwrap();
+        assert_eq!(answers["tool_install_channels"], "stable");
+        assert_eq!(answers["tool_versions"], serde_json::json!({}));
         let manifest = mise_manifest().parse::<toml::Table>().unwrap();
         let expected: BTreeSet<_> = manifest["tools"]
             .as_table()
@@ -591,10 +603,15 @@ mod native {
             .collect();
         let request: serde_json::Value =
             serde_json::from_str(include_str!("../installer/request.json")).unwrap();
+        assert_eq!(request["selection"], "receipt");
         let tools = request["tools"].as_array().unwrap();
         let mut selected = BTreeSet::new();
         for tool in tools {
             let command = tool["command"].as_str().unwrap();
+            assert_eq!(
+                tool["selector"], answers["tool_install_channels"],
+                "{command}"
+            );
             assert!(
                 selected.insert(command.strip_prefix("chrono-").unwrap()),
                 "{command}"

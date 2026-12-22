@@ -8,7 +8,7 @@ Rust 结构化错误、运行日志和按创建期限滚动的文件日志。
 
 ## 本仓开发
 
-产品位于 [`crates/diagnostics`](crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。 本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集六项 Verus 验证和原生测试回执，汇总作业读取原件。
+产品位于 [`crates/diagnostics`](crates/diagnostics)。原生测试位于 [`crates/diagnostics-tests`](crates/diagnostics-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。本地和 GitHub 使用同一份 Git DELTA、证明根与原生测试登记。单元收集选中的 Verus 验证和原生测试回执，安装变更涉及[宿主适配器检查](.chrono-harness/ci/host_adapters.rs)。汇总作业读取原件。
 
 日常开发和 PR 使用 `dev`，正式版本从 `main` 发布。
 
@@ -19,9 +19,7 @@ mise trust
 mise run harness-setup
 ```
 
-本仓选装的工具为 `cache`、`ci`、`distribution`、`harness`、`host-bootstrap`、`host-release`、`inputs`、`instructions`、`judge-ci`、`judge-cost`、`judge-filemap`、`judge-mixed`、`judge-projects`、`registration`、`judge-routes`、`judge-workflow`、`pr`、`test-git`、`worktree`、`verus`。
-
-本仓安装选择保存在 `.chrono-harness/template-answers.yml`，版本和平台校验值保存在 `.config/mise/conf.d/chrono-harness.toml`。
+[模板答案](.chrono-harness/template-answers.yml)为 Chrono 命令选择正式版。[mise 选版配方](.config/mise/conf.d/selected-chrono-harness.toml)从 `.chrono-harness/state/tool-selection/versions.toml` 读取实际版本和平台校验值。[基础配方](.config/mise/conf.d/chrono-harness.toml)保留 Rust 和 Verus 配对。
 
 本地检查原件的保留窗口和维护命令见 [.chrono-harness/USAGE.zh-CN.md](.chrono-harness/USAGE.zh-CN.md)。需要保留的报告和原件应在窗口内转存。
 
