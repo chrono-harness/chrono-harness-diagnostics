@@ -30,4 +30,4 @@ mise run harness-setup
 在仓库根目录运行 `mise run harness-setup` 刷新英文主指南。上游不可达时，命令报告失败并保留已有正文。宿主追加说明写在生成块外。查阅[中文来源说明](docs/licenses/methodology-attribution.zh-CN.md)、[英文来源说明](docs/licenses/methodology-attribution.md)和 [Apache-2.0](docs/licenses/trureturing-Apache-2.0.txt)。
 
 
-按[本仓选择](.chrono-harness/rules.json)读取[同次发布的完整中文规则](https://github.com/chrono-harness/chrono-harness-instructions/blob/8ca5c8c09a47aeececce1a963678d4263520e0eb/rules.json)。安装命令生成英文主指南，中文规则保留在相同发布提交的独立文件中。
+按[本仓选择](.chrono-harness/rules.json)读取[同次发布的完整中文规则](https://github.com/chrono-harness/chrono-harness-instructions/blob/8dcd13aca90e4ec070799c7b94e22cfcf90b0835/rules.json)。安装命令生成英文主指南，中文规则保留在相同发布提交的独立文件中。
