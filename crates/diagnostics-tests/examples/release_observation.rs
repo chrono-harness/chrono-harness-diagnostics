@@ -6,6 +6,18 @@ use chrono_diagnostics::verus;
 use vstd::prelude::*;
 
 verus! {
+pub(crate) fn build_request(first: Option<&str>, remaining: usize) -> (ok: bool)
+    ensures ok == (remaining == 0 && match first {
+        Some(flag) => flag@ == "--build"@,
+        None => false,
+    }),
+{
+    match first {
+        Some(flag) => remaining == 0 && str::eq(flag, "--build"),
+        None => false,
+    }
+}
+
 fn decimal(field:&[u8])->(ok:bool)
     ensures ok == (field.len()>0 && forall |i:int| 0 <= i < field.len() ==> 48 <= #[trigger] field@[i] <= 57),
 {
@@ -76,7 +88,9 @@ mod native {
     }
 
     pub fn build() -> Result<()> {
-        if !env::args().skip(1).eq(["--build"]) {
+        let mut args = env::args().skip(1);
+        let first = args.next();
+        if !build_request(first.as_deref(), args.len()) {
             return Err("expected --build".into());
         }
         let temp = PathBuf::from(env::var("RUNNER_TEMP")?);
