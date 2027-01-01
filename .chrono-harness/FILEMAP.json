@@ -340,6 +340,35 @@
       }
     },
     {
+      "path": ".chrono-harness/maintain-linked.sh",
+      "owner": "linked-scratch",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {"kind": "test-execution", "to": "test:linked-scratch-tests"},
+        {"kind": "test-execution", "to": "test:diagnostics-tests"}
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": ".chrono-harness/ci/host_adapters.rs",
+            "operation": "verify.host-adapters"
+          }
+        ]
+      }
+    },
+    {
+      "path": ".chrono-harness/ci/tests/maintain-linked.sh",
+      "owner": "linked-scratch-tests",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {"kind": "test-execution", "to": "test:linked-scratch-tests"}
+      ],
+      "verification": {"role": "data", "roots": []}
+    },
+    {
       "path": ".chrono-harness/installer/request.json",
       "owner": "host",
       "surface": "product",
@@ -1393,6 +1422,16 @@
   ],
   "project_edges": [
     {
+      "kind": "test-execution",
+      "from": "script:linked-scratch",
+      "to": "test:linked-scratch-tests"
+    },
+    {
+      "kind": "test-execution",
+      "from": "tool:sh",
+      "to": "test:linked-scratch-tests"
+    },
+    {
       "kind": "runtime-input",
       "from": "tool:chrono-judge-registration",
       "to": "judge:registration"
@@ -1759,11 +1798,20 @@
   },
   "test_costs": [
     {
+      "test": "linked-scratch-tests",
+      "cost": "unmeasured"
+    },
+    {
       "test": "diagnostics-tests",
       "cost": "unmeasured"
     }
   ],
   "execution_plans": {
+    "test:linked-scratch-tests": {
+      "operations": ["validate.linked-scratch", "test.linked-scratch"],
+      "timeout_seconds": 30,
+      "output_limit_bytes": 65536
+    },
     "test:diagnostics-tests": {
       "operations": [
         "validate.diagnostics-contracts",

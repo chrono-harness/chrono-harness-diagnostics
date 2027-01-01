@@ -35,7 +35,8 @@
     "units": {
       "diagnostics": {
         "tests": [
-          "test:diagnostics-tests"
+          "test:diagnostics-tests",
+          "test:linked-scratch-tests"
         ],
         "report_path": ".chrono-harness/state/diagnostics/check.json"
       }

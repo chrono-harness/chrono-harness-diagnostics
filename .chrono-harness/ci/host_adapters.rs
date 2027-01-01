@@ -64,6 +64,27 @@ pub fn deployed_maintenance() -> (source: &'static str) {
     include_str!("../setup-maintenance.sh")
 }
 
+/// The native test decodes the worker and mise registrations and hashes the
+/// same script exercised with command doubles by the linked scratch test.
+pub fn linked_scratch_binding(directory: &String, program: &String, no_args: bool,
+    bind: &String, digest: &String) -> (accepted: bool)
+    ensures accepted == (directory@ == "target/native-checks"@
+        && program@ == ".chrono-harness/maintain-linked.sh"@
+        && no_args
+        && bind@ == "sh .chrono-harness/maintain-linked.sh --bind"@
+        && digest@ == "a3d6dbf340f7bb1504d211e3f3fc17a429e4bcf643192a8f811ee9167faeb2ec"@),
+{
+    *directory == "target/native-checks".to_string()
+        && *program == ".chrono-harness/maintain-linked.sh".to_string()
+        && no_args
+        && *bind == "sh .chrono-harness/maintain-linked.sh --bind".to_string()
+        && *digest == "a3d6dbf340f7bb1504d211e3f3fc17a429e4bcf643192a8f811ee9167faeb2ec".to_string()
+}
+
+pub fn linked_scratch_adapter() -> &'static str {
+    include_str!("../maintain-linked.sh")
+}
+
 pub fn maintenance_digest_matches(digest: &String) -> (accepted: bool)
     ensures accepted == (digest@ == "9f9266980667e120b253d2a2c1328ea5d6344d5c654d3d071902adb49255141d"@),
 {
@@ -167,6 +188,36 @@ pub fn roadmap_matches(script: &String, workflow: &String) -> (accepted: bool)
 mod native {
     use super::*;
     use serde_yaml::Value;
+
+    #[test]
+    fn worker_selects_the_exercised_linked_scratch_adapter() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../worktree.json")).unwrap();
+        let op = &config["linked_scratch_maintenance"];
+        let directory = op["directory"].as_str().unwrap().to_owned();
+        let program = op["program"].as_str().unwrap().to_owned();
+        let no_args = op["args"].as_array().unwrap().is_empty();
+        let manifest = mise_manifest().parse::<toml::Table>().unwrap();
+        let bind = manifest["tasks"]["harness-bind-scratch"]["run"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let digest = source_digest(linked_scratch_adapter());
+        let empty = String::new();
+        for (root, target, args_empty, command, hash, expected) in [
+            (&directory, &program, no_args, &bind, &digest, true),
+            (&program, &program, no_args, &bind, &digest, false),
+            (&directory, &directory, no_args, &bind, &digest, false),
+            (&directory, &program, false, &bind, &digest, false),
+            (&directory, &program, no_args, &program, &digest, false),
+            (&directory, &program, no_args, &bind, &empty, false),
+        ] {
+            assert_eq!(
+                linked_scratch_binding(root, target, args_empty, command, hash),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn deployed_tool_installer_matches_the_selected_template() {
@@ -312,7 +363,7 @@ mod native {
         }
     }
 
-    fn roadmap_digest(source: &str) -> String {
+    fn source_digest(source: &str) -> String {
         use sha2::{Digest, Sha256};
         Sha256::digest(source.as_bytes())
             .iter()
@@ -458,11 +509,11 @@ mod native {
     #[test]
     fn locked_roadmap_rejects_changes_to_its_deployment_contract() {
         let (script, workflow) = deployed_roadmap();
-        let script_hash = roadmap_digest(script);
+        let script_hash = source_digest(script);
         let lock = deployed_roadmap_lock();
         let accepted = |candidate: &str, lock: &str| {
             roadmap_structure(candidate, lock)
-                .is_some_and(|structure| roadmap_matches(&script_hash, &roadmap_digest(&structure)))
+                .is_some_and(|structure| roadmap_matches(&script_hash, &source_digest(&structure)))
         };
         for (expected, changed) in [
             ("actions/checkout@", "other/checkout@"),
@@ -490,10 +541,10 @@ mod native {
     #[test]
     fn deployed_roadmap_matches_the_selected_template() {
         let (script, workflow) = deployed_roadmap();
-        let script_hash = roadmap_digest(script);
+        let script_hash = source_digest(script);
         let structure = roadmap_structure(workflow, deployed_roadmap_lock())
             .expect("the roadmap action references must belong to their GitHub workflow lock");
-        let workflow_hash = roadmap_digest(&structure);
+        let workflow_hash = source_digest(&structure);
         assert!(
             roadmap_matches(&script_hash, &workflow_hash),
             "roadmap.cjs or issue-roadmap.yml differs from the selected template"
