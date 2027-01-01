@@ -301,6 +301,12 @@
         ]
       },
       {
+        "id": "check-linked-scratch",
+        "consumer": "test:linked-scratch-tests",
+        "kind": "shell-test",
+        "inputs": ["tool:sh"]
+      },
+      {
         "id": "verify-diagnostics-tests",
         "consumer": "project:diagnostics-tests",
         "kind": "verus-library-verification",
@@ -450,6 +456,12 @@
       ]
     },
     {
+      "id": "sh",
+      "program": "/bin/sh",
+      "resolution": "PATH-once",
+      "version_argv": []
+    },
+    {
       "id": "verus",
       "program": "verus",
       "resolution": "PATH-once",
@@ -555,7 +567,8 @@
     "units": {
       "diagnostics": {
         "tests": [
-          "test:diagnostics-tests"
+          "test:diagnostics-tests",
+          "test:linked-scratch-tests"
         ],
         "report_path": ".chrono-harness/state/diagnostics/check.json"
       }

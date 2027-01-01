@@ -30,6 +30,16 @@
       "requires": []
     },
     {
+      "id": "diagnostics/linked-native-scratch",
+      "title": "回收已交接工作树的原生检查暂存",
+      "behavior": "工作树服务通过主检出调度关联工作树的暂存维护。工作树服务核对交接和租约，原生生产者核对归属和到期条件。",
+      "acceptance": [
+        "只绑定主检出为 macOS arm64 或 Linux x86_64 选定的 Host Bootstrap。绑定和每次派发时核对平台摘要。选版或目标异常时拒绝执行。给原生暂存维护传递已取得租约的物理检出、继承的描述符及 86400 秒诊断期，保留输出和退出状态。"
+      ],
+      "requires": ["worktree/maintenance-round", "host-bootstrap/native-scratch"],
+      "evidence": ["https://github.com/chrono-harness/chrono-harness-diagnostics/issues/221"]
+    },
+    {
       "id": "diagnostics/machine-output-separation",
       "title": "隔离协议输出与运行诊断",
       "behavior": "程序输出诊断、警告、进度或错误时，按日志协议记录生产者和实际操作上下文。判官的机器 stdout、普通命令结果及子进程原输出各走登记出口。",

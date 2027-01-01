@@ -30,6 +30,16 @@
       "requires": []
     },
     {
+      "id": "diagnostics/linked-native-scratch",
+      "title": "Reclaim native scratch in handed-off worktrees",
+      "behavior": "The Worktree service dispatches linked scratch maintenance from the primary checkout. Worktree controls handoff and leasing. The native producer checks ownership and expiry.",
+      "acceptance": [
+        "Bind only the primary checkout's selected Host Bootstrap on macOS arm64 or Linux x86_64. Check its platform digest at binding and at each dispatch. Reject an invalid selection or target. Forward the leased physical checkout, inherited descriptors and 86400-second diagnostic window to native scratch maintenance and preserve the output and exit status."
+      ],
+      "requires": ["worktree/maintenance-round", "host-bootstrap/native-scratch"],
+      "evidence": ["https://github.com/chrono-harness/chrono-harness-diagnostics/issues/221"]
+    },
+    {
       "id": "diagnostics/machine-output-separation",
       "title": "Keep protocol output separate from runtime diagnostics",
       "behavior": "Log diagnostics, warnings, progress and errors with the producer and actual operation context. Route judge protocol stdout, ordinary command results and original child output to their registered destinations.",
