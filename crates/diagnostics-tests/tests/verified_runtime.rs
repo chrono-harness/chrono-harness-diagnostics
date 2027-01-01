@@ -16,6 +16,71 @@ use vstd::string::{StringSliceAdditionalSpecFns, is_ascii_spec_bytes};
 use vstd::vpanic as panic;
 
 verus! {
+fn release_workflow() -> &'static str {
+    include_str!("../../../.github/workflows/release.yml")
+}
+
+#[cfg(verus_keep_ghost)]
+fn only_the_build_request_starts_release_observation() {
+    let build = release_observation::build_request(Some("--build"), 0);
+    let missing = release_observation::build_request(None, 0);
+    let extra = release_observation::build_request(Some("--build"), 1);
+    let wrong = release_observation::build_request(Some("--check"), 0);
+    assert(build && !missing && !extra && !wrong);
+}
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn release_job_exercises_the_built_binary_before_uploading_dist() {
+    use release_observation::build_request;
+
+    let workflow: serde_yaml::Value = serde_yaml::from_str(release_workflow()).unwrap();
+    let mut steps = workflow["jobs"]["build"]["steps"]
+        .as_sequence()
+        .unwrap()
+        .iter();
+    let build = steps
+        .find(|step| {
+            step["run"]
+                .as_str()
+                .is_some_and(|script| script.contains("--example release_observation"))
+        })
+        .expect("missing release observation");
+    assert_eq!(build["shell"], "bash");
+    assert_eq!(
+        build["env"]["CARGO_TARGET_DIR"],
+        "${{ runner.temp }}/target"
+    );
+    assert_eq!(build["env"]["PLATFORM"], "${{ matrix.platform }}");
+
+    let mut commands = build["run"].as_str().unwrap().lines();
+    assert_eq!(commands.next(), Some("set -euo pipefail"));
+    assert_eq!(
+        commands.next(),
+        Some("cargo build --release --locked --manifest-path crates/diagnostics/Cargo.toml")
+    );
+    let (command, arguments) = commands.next().unwrap().split_once(" -- ").unwrap();
+    assert_eq!(
+        command,
+        "cargo run --quiet --release --locked --manifest-path crates/diagnostics-tests/Cargo.toml --example release_observation"
+    );
+    let mut args = arguments.split_ascii_whitespace();
+    assert!(build_request(args.next(), args.count()), "expected --build");
+    assert_eq!(commands.next(), None);
+    let upload = steps
+        .find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|action| action.starts_with("actions/upload-artifact@"))
+        })
+        .expect("missing upload after release observation");
+    assert_eq!(upload["with"]["name"], build["env"]["PLATFORM"]);
+    assert_eq!(upload["with"]["path"], "${{ runner.temp }}/dist/");
+    assert_eq!(upload["with"]["if-no-files-found"], "error");
+}
+
+verus! {
 #[cfg(verus_keep_ghost)]
 fn cli_exit_preserves_both_outcomes(operation: Result<u8, u64>, errors: Option<Vec<u64>>) {
     use policy::SessionFailure;
